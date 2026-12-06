@@ -200,8 +200,14 @@
 
     // --- team photos (separate library) ---
     const pb = $("#photos");
-    pb.append(await libraryGrid(lib.filter((i) => i.section === "photo"), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); }), { pending: true }));
-    $("#addPhoto").onclick = () => addItemModal(id, "photo", refresh);
+    const drawPhotos = async (items) => {
+      if (!pb.isConnected) return;
+      items = items || (await API.library(id)).filter((i) => i.section === "photo");
+      const g = await libraryGrid(items, (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawPhotos(); }));
+      pb.innerHTML = ""; pb.append(g);
+    };
+    await drawPhotos(lib.filter((i) => i.section === "photo"));
+    $("#addPhoto").onclick = () => addItemModal(id, "photo", () => drawPhotos());
 
     // --- kids ---
     const kd = $("#kids");

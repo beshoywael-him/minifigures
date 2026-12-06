@@ -220,6 +220,9 @@ input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
 .lib.pending .pj-bar { margin-top: 6px; height: 10px; border: 2px solid #222; border-radius: 6px; background: #fff; overflow: hidden; }
 .lib.pending .pj-bar i { display: block; height: 100%; width: 0; background: #ffb627; transition: width .3s ease; }
 .lib.pending .pj-bar i.bad { background: #ff6b6b; }
+.pj-modal { margin: -4px 0 12px; font-weight: 800; }
+.pj-modal .pj-bar { margin-top: 6px; height: 10px; border: 2px solid #222; border-radius: 6px; background: #fff; overflow: hidden; }
+.pj-modal .pj-bar i { display: block; height: 100%; width: 0; background: #ffb627; transition: width .3s ease; }
 /* a photo batch looks like a stack of prints: first photo on top, sheets peeking out behind */
 .lib.batch { margin: 0 12px 12px 0; }
 .lib.batch .th { box-shadow: 6px 6px 0 0 var(--cream), 6px 6px 0 2px var(--ink), 12px 12px 0 0 var(--cream), 12px 12px 0 2px var(--ink); }

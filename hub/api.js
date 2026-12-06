@@ -99,27 +99,20 @@
         }
         return ok(await sb.from("library").insert(row).select().single());
       },
-      // one upload = one row: all photos of the batch go in `photos` (array of storage paths)
-      // blobs are already shrunk (done when the photos were picked); onProgress(doneCount) after each upload
-      async addPhotoBatch(team, blobs, title, onProgress) {
+      // one upload = one row, created the moment photos are picked; each photo is added as soon as it lands,
+      // so whatever finished uploading is kept even if the app is closed mid-way
+      async startPhotoBatch(team, count, title) {
         const m = await api.me();
-        const uploaded = [];
-        let done = 0;
-        try {
-          const paths = await runLimited(blobs, 4, async (blob) => {
-            const path = `${team}/${rid()}.jpg`;
-            ok(await sb.storage.from("library").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
-            uploaded.push(path);
-            onProgress && onProgress(++done);
-            return path;
-          });
-          const row = { team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", photos: paths, added_by: m.id, added_by_name: m.display_name };
-          return ok(await sb.from("library").insert(row).select().single());
-        } catch (e) {
-          if (uploaded.length) await sb.storage.from("library").remove(uploaded); // don't leave orphan files
-          throw e;
-        }
+        const row = { team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", photos: [], photo_count: count, added_by: m.id, added_by_name: m.display_name };
+        return ok(await sb.from("library").insert(row).select().single());
       },
+      async uploadBatchPhoto(row, blob) {
+        const path = `${row.team_id}/${rid()}.jpg`;
+        ok(await sb.storage.from("library").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
+        const n = ok(await sb.rpc("photo_batch_add", { p_id: row.id, p_path: path }));
+        return { n, path };
+      },
+      async setBatchTitle(id, title) { ok(await sb.rpc("photo_batch_title", { p_id: id, p_title: title || "" })); },
       async deleteLibrary(item) {
         const paths = [item.storage_path, ...(item.photos || [])].filter(Boolean);
         if (paths.length) await sb.storage.from("library").remove(paths);
@@ -262,17 +255,18 @@
         if (file) { const b = await shrink(file, 500, 0.7); row.storage_path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
         db.library.push(row); save(); return wait(row);
       },
-      async addPhotoBatch(team, blobs, title, onProgress) {
+      async startPhotoBatch(team, count, title) {
         need(see(team));
-        const photos = [];
-        for (const blob of blobs) {
-          const b = await shrink(blob, 500, 0.7);
-          photos.push(await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }));
-          onProgress && onProgress(photos.length);
-        }
-        const row = { id: ++db.n, team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", url: null, photos, created_at: new Date().toISOString(), added_by: db.session, added_by_name: meRow().display_name };
-        db.library.push(row); save(); return wait(row);
+        const row = { id: ++db.n, team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", url: null, photos: [], photo_count: count, created_at: new Date().toISOString(), added_by: db.session, added_by_name: meRow().display_name };
+        db.library.push(row); save(); return wait(Object.assign({}, row));
       },
+      async uploadBatchPhoto(row, blob) {
+        const b = await shrink(blob, 500, 0.7);
+        const path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+        const r = db.library.find((x) => x.id === row.id); need(r && r.added_by === db.session);
+        r.photos.push(path); save(); return wait({ n: r.photos.length, path });
+      },
+      async setBatchTitle(id, title) { const r = db.library.find((x) => x.id === id); if (r && r.added_by === db.session) { r.title = title || "Photos"; save(); } },
       async deleteLibrary(item) { need(coaches(item.team_id) || item.added_by === db.session); db.library = db.library.filter((x) => x.id !== item.id); save(); },
       async photoUrls(paths) { const o = {}; paths.forEach((p) => (o[p] = p)); return o; },
       async uploadLogo(team, file) { const b = await shrink(file, 400, 0.85); return await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); },
@@ -324,6 +318,7 @@
   const demo = (/[?&]demo=1/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) || !CFG.url;
   // used by the upload form: shrink each photo as soon as it is picked
   G.shrinkPhoto = (file) => shrink(file, 1280, 0.78);
+  G.runLimited = runLimited;
   G.API = demo ? demoApi() : supaApi();
   G.API.LABELS = LABELS;
   G.API.ytId = (u) => { const m = String(u || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };
