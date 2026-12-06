@@ -200,7 +200,7 @@
 
     // --- team photos (separate library) ---
     const pb = $("#photos");
-    pb.append(await libraryGrid(lib.filter((i) => i.section === "photo"), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); })));
+    pb.append(await libraryGrid(lib.filter((i) => i.section === "photo"), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); }), { pending: true }));
     $("#addPhoto").onclick = () => addItemModal(id, "photo", refresh);
 
     // --- kids ---

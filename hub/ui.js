@@ -133,19 +133,25 @@
 
   // ---------- library ----------
   const KIND_ICON = { photo: "📷", link: "🔗", text: "💡", video: "▶" };
-  async function libraryGrid(items, onOpen) {
-    const paths = items.filter((i) => i.storage_path).map((i) => i.storage_path);
+  async function libraryGrid(items, onOpen, opts = {}) {
+    const paths = items.flatMap((i) => i.photos || (i.storage_path ? [i.storage_path] : []));
     let urls = {}; try { urls = await G.API.photoUrls(paths); } catch (e) {}
     const grid = h('<div class="libgrid"></div>');
+    if (opts.pending) pending.forEach((j) => grid.append(pendingCard(j)));
     items.forEach((it) => {
       let th = "";
-      if (it.kind === "photo" && urls[it.storage_path]) th = `<div class="th" style="background-image:url('${esc(urls[it.storage_path])}')"></div>`;
+      const isBatch = Array.isArray(it.photos) && it.photos.length > 0;
+      const first = isBatch ? it.photos[0] : it.storage_path;
+      if (it.kind === "photo" && urls[first]) th = `<div class="th" style="background-image:url('${esc(urls[first])}')"></div>`;
       else if (it.kind === "video") { const id = G.API.ytId(it.url); th = `<div class="th" style="${id ? `background-image:url('https://i.ytimg.com/vi/${id}/hqdefault.jpg')` : ""}"><span class="play">▶</span></div>`; }
       else if (it.kind === "text") th = `<div class="th">${esc((it.body || it.title).slice(0, 90))}</div>`;
       else th = `<div class="th">${KIND_ICON[it.kind] || "🔗"}</div>`;
       const host = it.url ? (() => { try { return new URL(it.url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } })() : "";
-      const card = h(`<button type="button" class="lib ${it.kind}">${th}<div class="tx"><b>${esc(it.title || (it.kind === "photo" ? "Photo" : "Idea"))}</b><span>${KIND_ICON[it.kind]} ${esc(host || ago(it.created_at))}</span></div></button>`);
-      card.onclick = () => onOpen(it, urls[it.storage_path]);
+      const meta = isBatch
+        ? `📷 ${it.photos.length} photos · ${esc(it.added_by_name || "")} · ${new Date(it.created_at).toLocaleDateString("en-GB")}`
+        : `${KIND_ICON[it.kind]} ${esc(host || ago(it.created_at))}`;
+      const card = h(`<button type="button" class="lib ${it.kind}${isBatch ? " batch" : ""}">${th}<div class="tx"><b>${esc(it.title || (it.kind === "photo" ? "Photo" : "Idea"))}</b><span>${meta}</span></div></button>`);
+      card.onclick = () => onOpen(it, isBatch ? it.photos.map((p) => urls[p]).filter(Boolean) : urls[it.storage_path]);
       grid.append(card);
     });
     if (!items.length) return h('<div class="empty">Nothing here yet. Add the first one.</div>');
@@ -153,7 +159,10 @@
   }
   function openItem(it, url, canDelete, onDelete) {
     let body = "";
-    if (it.kind === "photo") body = url ? `<img src="${esc(url)}" alt="${esc(it.title || "Team photo")}">` : "<p>Photo not available.</p>";
+    if (it.kind === "photo") {
+      const list = Array.isArray(url) ? url : (url ? [url] : []);
+      body = list.length ? list.map((u) => `<img src="${esc(u)}" alt="${esc(it.title || "Team photo")}">`).join("") : "<p>Photo not available.</p>";
+    }
     if (it.kind === "video") { const id = G.API.ytId(it.url); body = id ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(it.title || "Video")}" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>` : ""; }
     if (it.kind === "link") body = `<p><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="btn">Open the link ↗</a></p><p class="muted" style="overflow-wrap:anywhere">${esc(it.url)}</p>`;
     const text = it.body ? `<p style="font-weight:700;white-space:pre-wrap">${esc(it.body)}</p>` : "";
@@ -162,6 +171,45 @@
     modal(it.title || (it.kind === "photo" ? "Team photo" : "Idea"), `<div class="viewer">${body}${text}<p class="muted">Added ${ago(it.created_at)}</p></div>`, btns, { wide: it.kind !== "text", noFocus: true });
   }
   // add form. sections: list of allowed {section, kinds}
+  // ---------- background photo uploads (the kid never waits on the progress) ----------
+  const pending = []; // jobs still uploading or failed; shown as cards at the top of the photo grid
+
+  function pendingCard(job) {
+    const card = h(`<button type="button" class="lib photo batch pending"><div class="th" style="background-image:url('${esc(job.preview)}')"></div><div class="tx"><b>${esc(job.title)}</b><span class="pj-meta"></span><div class="pj-bar"><i></i></div></div></button>`);
+    const meta = card.querySelector(".pj-meta"), bar = card.querySelector(".pj-bar i");
+    job.update = () => {
+      if (job.failed) { meta.textContent = `Upload failed · tap to remove`; bar.style.width = "100%"; bar.classList.add("bad"); }
+      else { meta.textContent = `Uploading ${job.done} of ${job.count}…`; bar.style.width = `${Math.round((100 * job.done) / job.count)}%`; }
+    };
+    job.update();
+    card.onclick = () => { if (job.failed) { const i = pending.indexOf(job); if (i >= 0) pending.splice(i, 1); card.remove(); } };
+    return card;
+  }
+
+  async function runBatch(job, teamId, title, ready, refresh) {
+    try {
+      const blobs = await Promise.all(ready);
+      if (blobs.some((b) => !b)) throw new Error("Some photos could not be read");
+      await G.API.addPhotoBatch(teamId, blobs, title, (n) => { job.done = n; job.update && job.update(); });
+      const i = pending.indexOf(job); if (i >= 0) pending.splice(i, 1);
+      toast(`Added ${job.count} photo${job.count > 1 ? "s" : ""}`);
+      refresh && refresh();
+    } catch (e) {
+      job.failed = e.message || "Upload failed";
+      job.update && job.update();
+      toast("A photo upload failed. Check the connection and try again.");
+    }
+  }
+
+  function startBatch(teamId, files, title, preps, onDone) {
+    const ready = preps.length === files.length ? preps : files.map((x) => G.shrinkPhoto(x).catch(() => null));
+    const job = { title: title || "Photos", count: files.length, done: 0, failed: null, preview: URL.createObjectURL(files[0]) };
+    pending.unshift(job);
+    toast(`Uploading ${files.length} photo${files.length > 1 ? "s" : ""} in the background`);
+    onDone && onDone(); // show the card straight away
+    runBatch(job, teamId, title, ready, onDone);
+  }
+
   function addItemModal(teamId, section, onDone) {
     const kinds = section === "photo" ? ["photo"] : ["photo", "link", "text", "video"];
     const names = { photo: ["📷", "Photo"], link: ["🔗", "Rebrickable / link"], text: ["💡", "Write an idea"], video: ["▶", "YouTube video"] };
@@ -178,6 +226,11 @@
     };
     $$(".kind", f).forEach((b) => (b.onclick = () => { kind = b.dataset.k; sync(); }));
     sync();
+    // shrink each photo as soon as it is picked, so pressing "Add" has little left to do
+    let preps = [];
+    $("[name=file]", f).addEventListener("change", (e) => {
+      preps = Array.from(e.target.files || []).map((x) => G.shrinkPhoto(x).catch(() => null));
+    });
     modal(section === "photo" ? "Add a team photo" : section === "coach_idea" ? "Add an idea for the team" : "Add a model idea", f, [{ t: "Cancel", cls: "w" }, { t: "Add it", cls: "g", fn: async () => {
       const title = $("[name=title]", f).value.trim(), body = $("[name=body]", f).value.trim();
       const item = { team_id: teamId, section, kind, title, body };
@@ -191,12 +244,8 @@
       if (kind === "video") { item.url = $("[name=url_video]", f).value.trim(); if (!G.API.ytId(item.url)) throw new Error("That doesn't look like a YouTube link"); }
       if (kind === "text" && !title && !body) throw new Error("Write your idea first");
       if (kind === "photo") {
-        // upload one by one so a big batch doesn't hit the server all at once
-        for (let i = 0; i < picked.length; i++) {
-          const name = picked.length > 1 ? `${title || "Photo"} ${i + 1}` : (title || "Photo");
-          await G.API.addLibrary({ ...item, title: name }, picked[i]);
-        }
-        toast(picked.length > 1 ? `Added ${picked.length} photos` : "Added to the library");
+        startBatch(teamId, picked, title, preps, onDone);
+        return;
       } else {
         await G.API.addLibrary(item);
         toast("Added to the library");

@@ -216,6 +216,13 @@ input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
 .tab.on { background: var(--ink); color: var(--cream); }
 .libgrid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); position: relative; z-index: 2; }
 .lib { background: var(--cream); border-radius: var(--r-l); border: var(--bw) solid var(--ink); box-shadow: var(--hard-s); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; text-align: left; padding: 0; color: var(--ink); }
+/* a photo upload still running in the background */
+.lib.pending .pj-bar { margin-top: 6px; height: 10px; border: 2px solid #222; border-radius: 6px; background: #fff; overflow: hidden; }
+.lib.pending .pj-bar i { display: block; height: 100%; width: 0; background: #ffb627; transition: width .3s ease; }
+.lib.pending .pj-bar i.bad { background: #ff6b6b; }
+/* a photo batch looks like a stack of prints: first photo on top, sheets peeking out behind */
+.lib.batch { margin: 0 12px 12px 0; }
+.lib.batch .th { box-shadow: 6px 6px 0 0 var(--cream), 6px 6px 0 2px var(--ink), 12px 12px 0 0 var(--cream), 12px 12px 0 2px var(--ink); }
 .lib .th { aspect-ratio: 4/3; background: var(--sand) center/cover no-repeat; display: grid; place-items: center; font-size: 36px; border-bottom: var(--bw) solid var(--ink); transition: transform .4s var(--ease); }
 .lib .th .play { width: 52px; height: 52px; border-radius: 50%; background: var(--red); border: 2px solid var(--ink); display: grid; place-items: center; color: #fff; font-size: 20px; }
 .lib .tx { padding: 10px 12px 12px; background: var(--cream); position: relative; } .lib .tx b { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; } .lib .tx span { font-size: 12px; color: var(--muted); font-weight: 800; }

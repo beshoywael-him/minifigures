@@ -5,6 +5,15 @@
   const LABELS = ["core values", "poster", "model", "evaluation"];
   const errMsg = (e) => (e && (e.message || e.error_description || e.msg)) || String(e);
 
+  // run fn over items with at most n running at once (keeps order of results)
+  async function runLimited(items, n, fn) {
+    const out = new Array(items.length); let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+    }));
+    return out;
+  }
+
   // ---------------- image helper: shrink before upload ----------------
   async function shrink(file, max = 1600, q = 0.82) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -90,8 +99,30 @@
         }
         return ok(await sb.from("library").insert(row).select().single());
       },
+      // one upload = one row: all photos of the batch go in `photos` (array of storage paths)
+      // blobs are already shrunk (done when the photos were picked); onProgress(doneCount) after each upload
+      async addPhotoBatch(team, blobs, title, onProgress) {
+        const m = await api.me();
+        const uploaded = [];
+        let done = 0;
+        try {
+          const paths = await runLimited(blobs, 4, async (blob) => {
+            const path = `${team}/${rid()}.jpg`;
+            ok(await sb.storage.from("library").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
+            uploaded.push(path);
+            onProgress && onProgress(++done);
+            return path;
+          });
+          const row = { team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", photos: paths, added_by: m.id, added_by_name: m.display_name };
+          return ok(await sb.from("library").insert(row).select().single());
+        } catch (e) {
+          if (uploaded.length) await sb.storage.from("library").remove(uploaded); // don't leave orphan files
+          throw e;
+        }
+      },
       async deleteLibrary(item) {
-        if (item.storage_path) await sb.storage.from("library").remove([item.storage_path]);
+        const paths = [item.storage_path, ...(item.photos || [])].filter(Boolean);
+        if (paths.length) await sb.storage.from("library").remove(paths);
         ok(await sb.from("library").delete().eq("id", item.id));
       },
       async photoUrls(paths) {
@@ -231,6 +262,17 @@
         if (file) { const b = await shrink(file, 500, 0.7); row.storage_path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
         db.library.push(row); save(); return wait(row);
       },
+      async addPhotoBatch(team, blobs, title, onProgress) {
+        need(see(team));
+        const photos = [];
+        for (const blob of blobs) {
+          const b = await shrink(blob, 500, 0.7);
+          photos.push(await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }));
+          onProgress && onProgress(photos.length);
+        }
+        const row = { id: ++db.n, team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", url: null, photos, created_at: new Date().toISOString(), added_by: db.session, added_by_name: meRow().display_name };
+        db.library.push(row); save(); return wait(row);
+      },
       async deleteLibrary(item) { need(coaches(item.team_id) || item.added_by === db.session); db.library = db.library.filter((x) => x.id !== item.id); save(); },
       async photoUrls(paths) { const o = {}; paths.forEach((p) => (o[p] = p)); return o; },
       async uploadLogo(team, file) { const b = await shrink(file, 400, 0.85); return await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); },
@@ -280,6 +322,8 @@
   }
 
   const demo = (/[?&]demo=1/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) || !CFG.url;
+  // used by the upload form: shrink each photo as soon as it is picked
+  G.shrinkPhoto = (file) => shrink(file, 1280, 0.78);
   G.API = demo ? demoApi() : supaApi();
   G.API.LABELS = LABELS;
   G.API.ytId = (u) => { const m = String(u || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };
