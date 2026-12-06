@@ -207,7 +207,7 @@
     const v = $("#view");
     v.innerHTML = `<div class="pagehead"><h2 style="flex:1">Team photos</h2>${EGGS.sticker("morpho", "", 46)}<button class="btn g" id="addP">+ Add a photo</button></div>
       <p class="muted">Photos your team takes while working. Your team, its coaches and admins can see them.</p>`;
-    v.append(await libraryGrid(items, (it, url) => openItem(it, url, it.added_by === D.me.id, async (x) => { await API.deleteLibrary(x); toast("Deleted"); photos(); })));
+    v.append(await libraryGrid(items, (it, url) => openItem(it, url, it.added_by === D.me.id, async (x) => { await API.deleteLibrary(x); toast("Deleted"); photos(); }), { pending: true }));
     $("#addP").onclick = () => addItemModal(D.me.team_id, "photo", photos);
   }
 

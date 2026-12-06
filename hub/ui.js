@@ -133,10 +133,11 @@
 
   // ---------- library ----------
   const KIND_ICON = { photo: "📷", link: "🔗", text: "💡", video: "▶" };
-  async function libraryGrid(items, onOpen) {
+  async function libraryGrid(items, onOpen, opts = {}) {
     const paths = items.flatMap((i) => i.photos || (i.storage_path ? [i.storage_path] : []));
     let urls = {}; try { urls = await G.API.photoUrls(paths); } catch (e) {}
     const grid = h('<div class="libgrid"></div>');
+    if (opts.pending) pending.forEach((j) => grid.append(pendingCard(j)));
     items.forEach((it) => {
       let th = "";
       const isBatch = Array.isArray(it.photos) && it.photos.length > 0;
@@ -170,6 +171,45 @@
     modal(it.title || (it.kind === "photo" ? "Team photo" : "Idea"), `<div class="viewer">${body}${text}<p class="muted">Added ${ago(it.created_at)}</p></div>`, btns, { wide: it.kind !== "text", noFocus: true });
   }
   // add form. sections: list of allowed {section, kinds}
+  // ---------- background photo uploads (the kid never waits on the progress) ----------
+  const pending = []; // jobs still uploading or failed; shown as cards at the top of the photo grid
+
+  function pendingCard(job) {
+    const card = h(`<button type="button" class="lib photo batch pending"><div class="th" style="background-image:url('${esc(job.preview)}')"></div><div class="tx"><b>${esc(job.title)}</b><span class="pj-meta"></span><div class="pj-bar"><i></i></div></div></button>`);
+    const meta = card.querySelector(".pj-meta"), bar = card.querySelector(".pj-bar i");
+    job.update = () => {
+      if (job.failed) { meta.textContent = `Upload failed · tap to remove`; bar.style.width = "100%"; bar.classList.add("bad"); }
+      else { meta.textContent = `Uploading ${job.done} of ${job.count}…`; bar.style.width = `${Math.round((100 * job.done) / job.count)}%`; }
+    };
+    job.update();
+    card.onclick = () => { if (job.failed) { const i = pending.indexOf(job); if (i >= 0) pending.splice(i, 1); card.remove(); } };
+    return card;
+  }
+
+  async function runBatch(job, teamId, title, ready, refresh) {
+    try {
+      const blobs = await Promise.all(ready);
+      if (blobs.some((b) => !b)) throw new Error("Some photos could not be read");
+      await G.API.addPhotoBatch(teamId, blobs, title, (n) => { job.done = n; job.update && job.update(); });
+      const i = pending.indexOf(job); if (i >= 0) pending.splice(i, 1);
+      toast(`Added ${job.count} photo${job.count > 1 ? "s" : ""}`);
+      refresh && refresh();
+    } catch (e) {
+      job.failed = e.message || "Upload failed";
+      job.update && job.update();
+      toast("A photo upload failed. Check the connection and try again.");
+    }
+  }
+
+  function startBatch(teamId, files, title, preps, onDone) {
+    const ready = preps.length === files.length ? preps : files.map((x) => G.shrinkPhoto(x).catch(() => null));
+    const job = { title: title || "Photos", count: files.length, done: 0, failed: null, preview: URL.createObjectURL(files[0]) };
+    pending.unshift(job);
+    toast(`Uploading ${files.length} photo${files.length > 1 ? "s" : ""} in the background`);
+    onDone && onDone(); // show the card straight away
+    runBatch(job, teamId, title, ready, onDone);
+  }
+
   function addItemModal(teamId, section, onDone) {
     const kinds = section === "photo" ? ["photo"] : ["photo", "link", "text", "video"];
     const names = { photo: ["📷", "Photo"], link: ["🔗", "Rebrickable / link"], text: ["💡", "Write an idea"], video: ["▶", "YouTube video"] };
@@ -186,6 +226,11 @@
     };
     $$(".kind", f).forEach((b) => (b.onclick = () => { kind = b.dataset.k; sync(); }));
     sync();
+    // shrink each photo as soon as it is picked, so pressing "Add" has little left to do
+    let preps = [];
+    $("[name=file]", f).addEventListener("change", (e) => {
+      preps = Array.from(e.target.files || []).map((x) => G.shrinkPhoto(x).catch(() => null));
+    });
     modal(section === "photo" ? "Add a team photo" : section === "coach_idea" ? "Add an idea for the team" : "Add a model idea", f, [{ t: "Cancel", cls: "w" }, { t: "Add it", cls: "g", fn: async () => {
       const title = $("[name=title]", f).value.trim(), body = $("[name=body]", f).value.trim();
       const item = { team_id: teamId, section, kind, title, body };
@@ -199,8 +244,8 @@
       if (kind === "video") { item.url = $("[name=url_video]", f).value.trim(); if (!G.API.ytId(item.url)) throw new Error("That doesn't look like a YouTube link"); }
       if (kind === "text" && !title && !body) throw new Error("Write your idea first");
       if (kind === "photo") {
-        await G.API.addPhotoBatch(teamId, picked, title);
-        toast(`Added ${picked.length} photo${picked.length > 1 ? "s" : ""}`);
+        startBatch(teamId, picked, title, preps, onDone);
+        return;
       } else {
         await G.API.addLibrary(item);
         toast("Added to the library");

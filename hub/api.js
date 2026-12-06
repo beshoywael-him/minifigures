@@ -100,15 +100,17 @@
         return ok(await sb.from("library").insert(row).select().single());
       },
       // one upload = one row: all photos of the batch go in `photos` (array of storage paths)
-      async addPhotoBatch(team, files, title) {
+      // blobs are already shrunk (done when the photos were picked); onProgress(doneCount) after each upload
+      async addPhotoBatch(team, blobs, title, onProgress) {
         const m = await api.me();
         const uploaded = [];
+        let done = 0;
         try {
-          const paths = await runLimited(files, 4, async (file) => {
-            const blob = await shrink(file, 1280, 0.78); // smaller files = faster uploads, still clear on screen
+          const paths = await runLimited(blobs, 4, async (blob) => {
             const path = `${team}/${rid()}.jpg`;
             ok(await sb.storage.from("library").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
             uploaded.push(path);
+            onProgress && onProgress(++done);
             return path;
           });
           const row = { team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", photos: paths, added_by: m.id, added_by_name: m.display_name };
@@ -260,12 +262,13 @@
         if (file) { const b = await shrink(file, 500, 0.7); row.storage_path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
         db.library.push(row); save(); return wait(row);
       },
-      async addPhotoBatch(team, files, title) {
+      async addPhotoBatch(team, blobs, title, onProgress) {
         need(see(team));
         const photos = [];
-        for (const f of files) {
-          const b = await shrink(f, 500, 0.7);
+        for (const blob of blobs) {
+          const b = await shrink(blob, 500, 0.7);
           photos.push(await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }));
+          onProgress && onProgress(photos.length);
         }
         const row = { id: ++db.n, team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", url: null, photos, created_at: new Date().toISOString(), added_by: db.session, added_by_name: meRow().display_name };
         db.library.push(row); save(); return wait(row);
@@ -319,6 +322,8 @@
   }
 
   const demo = (/[?&]demo=1/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) || !CFG.url;
+  // used by the upload form: shrink each photo as soon as it is picked
+  G.shrinkPhoto = (file) => shrink(file, 1280, 0.78);
   G.API = demo ? demoApi() : supaApi();
   G.API.LABELS = LABELS;
   G.API.ytId = (u) => { const m = String(u || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };
