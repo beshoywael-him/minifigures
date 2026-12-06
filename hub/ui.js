@@ -134,18 +134,23 @@
   // ---------- library ----------
   const KIND_ICON = { photo: "📷", link: "🔗", text: "💡", video: "▶" };
   async function libraryGrid(items, onOpen) {
-    const paths = items.filter((i) => i.storage_path).map((i) => i.storage_path);
+    const paths = items.flatMap((i) => i.photos || (i.storage_path ? [i.storage_path] : []));
     let urls = {}; try { urls = await G.API.photoUrls(paths); } catch (e) {}
     const grid = h('<div class="libgrid"></div>');
     items.forEach((it) => {
       let th = "";
-      if (it.kind === "photo" && urls[it.storage_path]) th = `<div class="th" style="background-image:url('${esc(urls[it.storage_path])}')"></div>`;
+      const isBatch = Array.isArray(it.photos) && it.photos.length > 0;
+      const first = isBatch ? it.photos[0] : it.storage_path;
+      if (it.kind === "photo" && urls[first]) th = `<div class="th" style="background-image:url('${esc(urls[first])}')"></div>`;
       else if (it.kind === "video") { const id = G.API.ytId(it.url); th = `<div class="th" style="${id ? `background-image:url('https://i.ytimg.com/vi/${id}/hqdefault.jpg')` : ""}"><span class="play">▶</span></div>`; }
       else if (it.kind === "text") th = `<div class="th">${esc((it.body || it.title).slice(0, 90))}</div>`;
       else th = `<div class="th">${KIND_ICON[it.kind] || "🔗"}</div>`;
       const host = it.url ? (() => { try { return new URL(it.url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } })() : "";
-      const card = h(`<button type="button" class="lib ${it.kind}">${th}<div class="tx"><b>${esc(it.title || (it.kind === "photo" ? "Photo" : "Idea"))}</b><span>${KIND_ICON[it.kind]} ${esc(host || ago(it.created_at))}</span></div></button>`);
-      card.onclick = () => onOpen(it, urls[it.storage_path]);
+      const meta = isBatch
+        ? `📷 ${it.photos.length} photos · ${esc(it.added_by_name || "")} · ${new Date(it.created_at).toLocaleDateString("en-GB")}`
+        : `${KIND_ICON[it.kind]} ${esc(host || ago(it.created_at))}`;
+      const card = h(`<button type="button" class="lib ${it.kind}${isBatch ? " batch" : ""}">${th}<div class="tx"><b>${esc(it.title || (it.kind === "photo" ? "Photo" : "Idea"))}</b><span>${meta}</span></div></button>`);
+      card.onclick = () => onOpen(it, isBatch ? it.photos.map((p) => urls[p]).filter(Boolean) : urls[it.storage_path]);
       grid.append(card);
     });
     if (!items.length) return h('<div class="empty">Nothing here yet. Add the first one.</div>');
@@ -153,7 +158,10 @@
   }
   function openItem(it, url, canDelete, onDelete) {
     let body = "";
-    if (it.kind === "photo") body = url ? `<img src="${esc(url)}" alt="${esc(it.title || "Team photo")}">` : "<p>Photo not available.</p>";
+    if (it.kind === "photo") {
+      const list = Array.isArray(url) ? url : (url ? [url] : []);
+      body = list.length ? list.map((u) => `<img src="${esc(u)}" alt="${esc(it.title || "Team photo")}">`).join("") : "<p>Photo not available.</p>";
+    }
     if (it.kind === "video") { const id = G.API.ytId(it.url); body = id ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(it.title || "Video")}" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>` : ""; }
     if (it.kind === "link") body = `<p><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="btn">Open the link ↗</a></p><p class="muted" style="overflow-wrap:anywhere">${esc(it.url)}</p>`;
     const text = it.body ? `<p style="font-weight:700;white-space:pre-wrap">${esc(it.body)}</p>` : "";
@@ -191,12 +199,8 @@
       if (kind === "video") { item.url = $("[name=url_video]", f).value.trim(); if (!G.API.ytId(item.url)) throw new Error("That doesn't look like a YouTube link"); }
       if (kind === "text" && !title && !body) throw new Error("Write your idea first");
       if (kind === "photo") {
-        // upload one by one so a big batch doesn't hit the server all at once
-        for (let i = 0; i < picked.length; i++) {
-          const name = picked.length > 1 ? `${title || "Photo"} ${i + 1}` : (title || "Photo");
-          await G.API.addLibrary({ ...item, title: name }, picked[i]);
-        }
-        toast(picked.length > 1 ? `Added ${picked.length} photos` : "Added to the library");
+        await G.API.addPhotoBatch(teamId, picked, title);
+        toast(`Added ${picked.length} photo${picked.length > 1 ? "s" : ""}`);
       } else {
         await G.API.addLibrary(item);
         toast("Added to the library");
