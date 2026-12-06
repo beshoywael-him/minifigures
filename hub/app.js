@@ -82,7 +82,7 @@
   }
 
   // ================= KID APP =================
-  const TABS = [["home", "🏠", "Home"], ["tasks", "🧱", "Tasks"], ["library", "📚", "Library"], ["ask", "💬", "Ask"]];
+  const TABS = [["home", "🏠", "Home"], ["tasks", "🧱", "Tasks"], ["library", "📚", "Ideas"], ["photos", "📸", "Photos"], ["ask", "💬", "Ask"]];
   let D = {};
 
   async function loadAll() {
@@ -117,10 +117,10 @@
     S.tab = tab;
     $$("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
     const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
-    const lk = { library: "canopy", ask: "floor" }[tab];
+    const lk = { library: "canopy", photos: "canopy", ask: "floor" }[tab];
     v.className = "main" + (tab === "home" ? " home" : lk ? " lay solo" : "");
     if (lk) v.dataset.layer = lk; else delete v.dataset.layer;
-    ({ home, tasks: tasksView, library, ask })[tab]().then(() => { if (lk) v.insertAdjacentHTML("afterbegin", G.UI.mascot(lk, "solo-m")); }).catch((e) => { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
+    ({ home, tasks: tasksView, library, photos, ask })[tab]().then(() => { if (lk) v.insertAdjacentHTML("afterbegin", G.UI.mascot(lk, "solo-m")); }).catch((e) => { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
     scrollTo({ top: 0, behavior: "smooth" });
   }
   const head = (ic, title, extra = "") => `<h3><span style="flex:1">${title}</span>${extra}</h3>`;
@@ -190,14 +190,25 @@
   async function library() {
     const items = await API.library(D.me.team_id);
     const v = $("#view");
-    const tabs = [["idea", "💡 Model ideas"], ["photo", "📷 Team photos"], ["coach_idea", "🎓 From coach"]];
+    const tabs = [["idea", "💡 Model ideas"], ["coach_idea", "🎓 From coach"]];
+    if (!tabs.some(([k]) => k === S.libTab)) S.libTab = "idea";
     const list = items.filter((i) => i.section === S.libTab);
-    v.innerHTML = `<div class="pagehead"><h2 style="flex:1">Team library</h2>${EGGS.sticker("morpho", "", 46)}
-      ${S.libTab !== "coach_idea" ? `<button class="btn g" id="addL">+ Add ${S.libTab === "photo" ? "a photo" : "an idea"}</button>` : ""}</div>
+    v.innerHTML = `<div class="pagehead"><h2 style="flex:1">Ideas library</h2>${EGGS.sticker("morpho", "", 46)}
+      ${S.libTab !== "coach_idea" ? `<button class="btn g" id="addL">+ Add an idea</button>` : ""}</div>
       <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="tab ${S.libTab === k ? "on" : ""}" role="tab" aria-selected="${S.libTab === k}" data-l="${k}">${t} (${items.filter((i) => i.section === k).length})</button>`).join("")}</div>`;
     $$("[data-l]", v).forEach((b) => (b.onclick = () => { S.libTab = b.dataset.l; library(); }));
     v.append(await libraryGrid(list, (it, url) => openItem(it, url, it.added_by === D.me.id, async (x) => { await API.deleteLibrary(x); toast("Deleted"); library(); })));
     const add = $("#addL"); if (add) add.onclick = () => addItemModal(D.me.team_id, S.libTab, library);
+  }
+
+  // ---------- TEAM PHOTOS (separate library from the ideas) ----------
+  async function photos() {
+    const items = (await API.library(D.me.team_id)).filter((i) => i.section === "photo");
+    const v = $("#view");
+    v.innerHTML = `<div class="pagehead"><h2 style="flex:1">Team photos</h2>${EGGS.sticker("morpho", "", 46)}<button class="btn g" id="addP">+ Add a photo</button></div>
+      <p class="muted">Photos your team takes while working. Your team, its coaches and admins can see them.</p>`;
+    v.append(await libraryGrid(items, (it, url) => openItem(it, url, it.added_by === D.me.id, async (x) => { await API.deleteLibrary(x); toast("Deleted"); photos(); })));
+    $("#addP").onclick = () => addItemModal(D.me.team_id, "photo", photos);
   }
 
   // ---------- ASK ----------

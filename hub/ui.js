@@ -168,7 +168,7 @@
     let kind = kinds[0];
     const f = h(`<div>${kinds.length > 1 ? `<div class="kinds">${kinds.map((k) => `<button type="button" class="kind" data-k="${k}"><span class="e">${names[k][0]}</span>${names[k][1]}</button>`).join("")}</div>` : ""}
       <label class="field"><span>Title</span><input class="input" name="title" maxlength="120" placeholder="Give it a short name"></label>
-      <label class="field k-photo"><span>Pick a photo</span><input class="input" type="file" name="file" accept="image/*"></label>
+      <label class="field k-photo"><span>Pick one or more photos</span><input class="input" type="file" name="file" accept="image/*" multiple></label>
       <label class="field k-link"><span>Link (Rebrickable or any website)</span><input class="input" name="url_link" inputmode="url" placeholder="https://rebrickable.com/..."></label>
       <label class="field k-video"><span>YouTube link</span><input class="input" name="url_video" inputmode="url" placeholder="https://youtube.com/watch?v=..."></label>
       <label class="field k-body"><span>Notes</span><textarea class="input" name="body" maxlength="2000" placeholder="What do you like about it? How can we use it?"></textarea></label></div>`);
@@ -181,12 +181,27 @@
     modal(section === "photo" ? "Add a team photo" : section === "coach_idea" ? "Add an idea for the team" : "Add a model idea", f, [{ t: "Cancel", cls: "w" }, { t: "Add it", cls: "g", fn: async () => {
       const title = $("[name=title]", f).value.trim(), body = $("[name=body]", f).value.trim();
       const item = { team_id: teamId, section, kind, title, body };
-      let file = null;
-      if (kind === "photo") { file = $("[name=file]", f).files[0]; if (!file) throw new Error("Pick a photo first"); if (!/^image\//.test(file.type)) throw new Error("That file is not a photo"); }
+      let picked = [];
+      if (kind === "photo") {
+        picked = Array.from($("[name=file]", f).files || []);
+        if (!picked.length) throw new Error("Pick a photo first");
+        if (picked.some((p) => !/^image\//.test(p.type))) throw new Error("One of those files is not a photo");
+      }
       if (kind === "link") { item.url = $("[name=url_link]", f).value.trim(); if (!/^https:\/\/\S+\.\S+/.test(item.url)) throw new Error("Paste a full link that starts with https://"); }
       if (kind === "video") { item.url = $("[name=url_video]", f).value.trim(); if (!G.API.ytId(item.url)) throw new Error("That doesn't look like a YouTube link"); }
       if (kind === "text" && !title && !body) throw new Error("Write your idea first");
-      await G.API.addLibrary(item, file); toast("Added to the library"); onDone && onDone();
+      if (kind === "photo") {
+        // upload one by one so a big batch doesn't hit the server all at once
+        for (let i = 0; i < picked.length; i++) {
+          const name = picked.length > 1 ? `${title || "Photo"} ${i + 1}` : (title || "Photo");
+          await G.API.addLibrary({ ...item, title: name }, picked[i]);
+        }
+        toast(picked.length > 1 ? `Added ${picked.length} photos` : "Added to the library");
+      } else {
+        await G.API.addLibrary(item);
+        toast("Added to the library");
+      }
+      onDone && onDone();
     } }]);
   }
 
