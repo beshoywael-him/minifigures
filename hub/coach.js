@@ -85,7 +85,8 @@
           <div class="card"><h3>Announcements</h3><div id="ann"></div></div>
           <div class="card"><h3>Questions & feedback</h3><div id="msgs"></div></div>
         </div>
-        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Library</span><button class="btn sm g" id="addIdea">+ Idea for the team</button></h3><div id="lib"></div></div>
+        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Ideas library</span><button class="btn sm g" id="addIdea">+ Idea for the team</button></h3><div id="lib"></div></div>
+        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span><button class="btn sm g" id="addPhoto">+ Add a photo</button></h3><div id="photos"></div></div>
         <div class="card"><h3>Team members (${kids.length})</h3><div id="kids"></div></div>
       </div>`;
     $("#bk").onclick = dashboard;
@@ -188,13 +189,19 @@
     // --- library ---
     const lb = $("#lib");
     const drawLib = async () => {
-      const tabs = [["idea", "💡 Model ideas"], ["photo", "📷 Photos"], ["coach_idea", "🎓 Coach ideas"]];
+      const tabs = [["idea", "💡 Model ideas"], ["coach_idea", "🎓 Coach ideas"]];
+      if (!tabs.some(([k]) => k === libTab)) libTab = "idea";
       lb.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${libTab === k ? "on" : ""}" data-l="${k}">${t} (${lib.filter((i) => i.section === k).length})</button>`).join("")}</div>`;
       $$("[data-l]", lb).forEach((b) => (b.onclick = () => { libTab = b.dataset.l; drawLib(); }));
       lb.append(await libraryGrid(lib.filter((i) => i.section === libTab), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); })));
     };
     drawLib();
     $("#addIdea").onclick = () => addItemModal(id, "coach_idea", refresh);
+
+    // --- team photos (separate library) ---
+    const pb = $("#photos");
+    pb.append(await libraryGrid(lib.filter((i) => i.section === "photo"), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); })));
+    $("#addPhoto").onclick = () => addItemModal(id, "photo", refresh);
 
     // --- kids ---
     const kd = $("#kids");
