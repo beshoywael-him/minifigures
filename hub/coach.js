@@ -15,12 +15,12 @@
       <span class="grow"></span><span class="muted">${esc(me.display_name)}</span>${G.EGGS.sticker("firefly", "", 38)}<button class="btn sm w" id="so">Sign out</button></header>
       <main class="main" id="view"></main><p class="foot"><a href="#" data-credits>Photos: Wikimedia Commons contributors</a></p></div>`;
     const dr = $("#demoReset"); if (dr) dr.onclick = () => { API.reset(); location.reload(); };
-    $("#so").onclick = async () => { await API.signOut(); location.reload(); };
+    $("#so").onclick = async () => { G.HUB.forgetSnap(); await API.signOut(); location.reload(); };
     G.UI.bell($(".topbar"), $("#so"));
     router.on((path) => show(path));
     const first = router.current();
     router.replace(first && parse(first) ? first : "teams");
-    show(router.current());
+    G.HUB.firstPaint(show(router.current()));
     G.UI.onReturn(async () => {
       const r = parse(router.current());
       if (r && r.name === "team") return teamPage(r.id, { quiet: true });

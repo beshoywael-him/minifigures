@@ -369,10 +369,61 @@
     });
   }
 
+  // ---------- phone notifications (step 4) ----------
+  // The background helper (sw.js) shows them. This part asks the phone for permission and saves the device.
+  const push = (() => {
+    const ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    const base = new URL(G.HUB_BASE || "./", location.href);                       // /hub/
+    let reg = null;
+    async function ready() {
+      if (!ok) return null;
+      if (!reg) reg = await navigator.serviceWorker.register(new URL("sw.js", base).pathname, { scope: base.pathname });
+      return reg;
+    }
+    const keyBytes = (k) => { const b = atob((k + "=".repeat((4 - (k.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+    const OWNER = "mf-push-owner";                                                // who turned it on, on this device
+    // what the button should say on this device right now
+    async function state(meId) {
+      if (G.API.demo) return "demo";
+      if (ios && !standalone) return "install";
+      if (!ok) return "unsupported";
+      if (Notification.permission === "denied") return "blocked";
+      const r = await ready(); const sub = r && await r.pushManager.getSubscription();
+      return sub && Notification.permission === "granted" && localStorage.getItem(OWNER) === meId ? "on" : "off";
+    }
+    async function turnOn(meId) {
+      const perm = await Notification.requestPermission();                          // must come straight from a tap
+      if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications are blocked in this phone's settings." : "Notifications were not allowed.");
+      const r = await ready();
+      const sub = (await r.pushManager.getSubscription()) || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(G.HUB_CONFIG.pushKey) });
+      await G.API.savePushDevice(sub);
+      localStorage.setItem(OWNER, meId);
+    }
+    async function turnOff() {
+      const r = await ready(); const sub = r && await r.pushManager.getSubscription();
+      if (sub) { try { await G.API.removePushDevice(sub.endpoint); } catch (e) {} await sub.unsubscribe(); }
+      localStorage.removeItem(OWNER);
+    }
+    // on every visit: keep this device linked if the same person turned it on here (subscriptions can be renewed)
+    async function sync(meId) {
+      try {
+        if (G.API.demo || !ok || Notification.permission !== "granted" || localStorage.getItem(OWNER) !== meId) return;
+        const r = await ready(); const sub = r && await r.pushManager.getSubscription();
+        if (sub) await G.API.savePushDevice(sub);
+      } catch (e) {}
+    }
+    // a tapped notification while the hub is open: go to that screen
+    if (ok) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && typeof e.data.hubOpen === "string" && e.data.hubOpen) router.open(e.data.hubOpen); });
+    if (ok && !G.API.demo) ready().catch(() => {});
+    return { state, turnOn, turnOff, sync, ios };
+  })();
+
   // ---------- notification bell (step 3) ----------
   // A ring icon in the top bar with the number of unread notifications. Tapping it opens the newest 20;
   // tapping one opens its screen and marks it read. New ones arrive live (and show a short message).
-  const SPOT = { announcement: "#L-floor", question: "#msgs", reply: "#L-floor, .msg", task: ".level.now" };
+  const SPOT = { announcement: "#L-floor", question: "#msgs", feedback: "#msgs", reply: "#L-floor, .msg", task: ".level.now", reminder: "#msgs" };
   let bellStop = null;
   function bell(bar, before) {
     if (bellStop) bellStop();
@@ -404,7 +455,8 @@
       if (sel) for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 150)); const el = document.querySelector(sel); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); break; } }
     }
     async function openPanel() {
-      panel = h(`<div class="bellpanel" role="dialog" aria-label="Notifications"><div class="bh"><b>Notifications</b><button type="button" class="link" data-all>Mark all as read</button></div><div class="bl"><div class="spinner"></div></div></div>`);
+      panel = h(`<div class="bellpanel" role="dialog" aria-label="Notifications"><div class="bh"><b>Notifications</b><button type="button" class="link" data-all>Mark all as read</button></div><div class="pushrow" hidden></div><div class="bl"><div class="spinner"></div></div></div>`);
+      drawPushRow($(".pushrow", panel));
       panel.style.top = Math.max(8, Math.round(btn.getBoundingClientRect().bottom + 10)) + "px";
       document.body.append(panel); btn.setAttribute("aria-expanded", "true");
       entry = { close: (fromBack) => closePanel(fromBack) }; router.modalOpened(entry);
@@ -420,6 +472,23 @@
         bl.append(it);
       });
     }
+    // the "get these on this phone" row at the top of the list
+    async function drawPushRow(row) {
+      const me = await API.me().catch(() => null); if (!me || !row.isConnected) return;
+      const st = await push.state(me.id).catch(() => "unsupported");
+      const T = {
+        off: `<span>Get these on this ${push.ios ? "iPhone" : "device"} too, even when the hub is closed.</span><button type="button" class="btn sm g" data-on>Turn on</button>`,
+        on: `<span>✓ This device gets notifications.</span><button type="button" class="link" data-off>Turn off</button>`,
+        install: `<span><b>To get notifications on this iPhone or iPad:</b> tap Share, then <b>Add to Home Screen</b>, then open the hub from its new icon and come back here.</span>`,
+        blocked: `<span>Notifications are blocked for the hub in this device's settings.</span>`,
+      }[st];
+      if (!T) { row.hidden = true; return; }
+      row.innerHTML = T; row.hidden = false; row.dataset.state = st;
+      const on = $("[data-on]", row), off = $("[data-off]", row);
+      if (on) on.onclick = async () => { on.disabled = true; try { await push.turnOn(me.id); toast("Notifications are on for this device"); } catch (e) { toast(e.message, 4000); } drawPushRow(row); };
+      if (off) off.onclick = async () => { try { await push.turnOff(); toast("Notifications are off for this device"); } catch (e) { toast(e.message); } drawPushRow(row); };
+    }
+    API.me().then((m) => m && push.sync(m.id)).catch(() => {});
     btn.onclick = () => (panel ? closePanel() : openPanel());
     const stopWatch = API.watchNotifications((n) => {
       count++; paint();
@@ -433,5 +502,5 @@
     return bellStop;
   }
 
-  G.UI = { router, onReturn, bell, LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
+  G.UI = { router, onReturn, bell, push, LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
 })(window);
