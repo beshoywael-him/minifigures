@@ -5,11 +5,17 @@
   const MODE = G.HUB_MODE || "kid";          // kid | coach | admin
   const root = $("#app");
   const S = { tab: "home", libTab: "idea" };
-  const TITLE = { kid: "Mini Figures<br>Hub", coach: "Coach Room", admin: "Admin Room" };
+  // Every room in one place: who may enter it and the words it uses. A new room (e.g. mentors) = one new line here.
+  const ROOMS = {
+    kid:   { role: "minifig", screen: "kid",   title: "Mini Figures<br>Hub", signIn: "Sign in, Mini Figure", resetBy: "coach", pwNote: ", not even your teammates", demo: "zeyad / tiger-123a", wrong: "This page is for Mini Figures. Coaches and admins have their own links." },
+    coach: { role: "coach",   screen: "staff", title: "Coach Room",          signIn: "Coach sign in",        resetBy: "admin", pwNote: "",                          demo: "tarif / coach1",     wrong: "This page is only for coaches. Admins have their own page." },
+    admin: { role: "admin",   screen: "staff", title: "Admin Room",          signIn: "Admin sign in",        resetBy: "admin", pwNote: "",                          demo: "marwa / admin2",     wrong: "This page is only for admins." },
+  };
+  const ROOM = ROOMS[MODE];
 
   function demoBanner() {
     if (!API.demo) return "";
-    const who = MODE === "kid" ? "zeyad / tiger-123a" : MODE === "coach" ? "tarif / coach1" : "marwa / admin2";
+    const who = ROOM.demo;
     return `<div class="demo-banner">DEMO MODE — sample data only. Try <b>${who}</b> <button type="button" id="demoReset">reset</button></div>`;
   }
   function pwToggles(root) {
@@ -27,14 +33,14 @@
   // ================= LOGIN =================
   async function showLogin() {
     root.innerHTML = `${demoBanner()}<div class="login"><div class="hero lay" data-layer="emergent" ${G.UI.layerBg("emergent")}><div class="wrap enter">
-      <img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix"><h1>${TITLE[MODE].replace("<br>", " ")}</h1><p class="tag">BIOGLOW season · Bottactix Academy</p>
+      <img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix"><h1>${ROOM.title.replace("<br>", " ")}</h1><p class="tag">BIOGLOW season · Bottactix Academy</p>
       <div class="parade" id="lp"></div>${EGGS.sticker("toucan", "corner-l", 46)}</div><span class="heroart" id="ha"></span></div>
-      <form class="card" id="lf" autocomplete="on" novalidate><h2 style="margin-bottom:14px">${MODE === "kid" ? "Sign in, Mini Figure" : MODE === "coach" ? "Coach sign in" : "Admin sign in"}</h2>
+      <form class="card" id="lf" autocomplete="on" novalidate><h2 style="margin-bottom:14px">${ROOM.signIn}</h2>
       <div class="err hidden" id="le"></div>
       <label class="field"><span>Username</span><input class="input" name="u" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
       <label class="field"><span>Password</span><input class="input" name="p" type="password" autocomplete="current-password" required></label>
       <button class="btn" style="width:100%" type="submit">Sign in</button>
-      <p class="muted" style="text-align:center;margin:14px 0 0">Forgot your password? Ask your ${MODE === "kid" ? "coach" : "admin"} for a new one.</p></form>
+      <p class="muted" style="text-align:center;margin:14px 0 0">Forgot your password? Ask your ${ROOM.resetBy} for a new one.</p></form>
       <div class="floorband lay" data-layer="floor" ${G.UI.layerBg("floor")}><p class="foot"><a href="#" data-credits>Photos: Wikimedia Commons contributors</a></p></div></div>`;
     wireDemo(); pwToggles(document);
     try {
@@ -57,7 +63,7 @@
     root.innerHTML = `${demoBanner()}<div class="login"><div class="hero lay" data-layer="emergent" ${G.UI.layerBg("emergent")} style="min-height:230px"><div class="wrap enter"><img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix">
       <div class="parade">${FIG.render(me.look, { size: 110, seed: me.username })}</div></div></div>
       <form class="card" id="pf" novalidate><h2>Welcome, ${esc(me.display_name.split(" ")[0])}</h2>
-      <p style="font-weight:700">First, make your <b>own secret password</b>. Don't share it with anyone${MODE === "kid" ? ", not even your teammates" : ""}.</p>
+      <p style="font-weight:700">First, make your <b>own secret password</b>. Don't share it with anyone${ROOM.pwNote}.</p>
       <div class="err hidden" id="pe"></div>
       <label class="field"><span>New password (6 or more letters/numbers)</span><input class="input" name="a" type="password" autocomplete="new-password" minlength="6" required></label>
       <label class="field"><span>Type it again</span><input class="input" name="b" type="password" autocomplete="new-password" required></label>
@@ -75,7 +81,7 @@
   }
 
   function wrongPlace() {
-    const msg = { kid: "This page is for Mini Figures. Coaches and admins have their own links.", coach: "This page is only for coaches. Admins have their own page.", admin: "This page is only for admins." }[MODE];
+    const msg = ROOM.wrong;
     root.innerHTML = `<div class="login"><div class="hero lay" data-layer="emergent" ${G.UI.layerBg("emergent")} style="min-height:200px"><div class="wrap enter"><img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix"><h1>Wrong page</h1></div></div>
       <div class="card" style="width:min(440px,calc(100% - 28px));margin:20px auto"><p style="font-weight:800">${msg}</p><button class="btn" id="so">Sign out</button></div></div>`;
     $("#so").onclick = async () => { await API.signOut(); boot(); };
@@ -234,14 +240,13 @@
     try { me = await API.me(true); } catch (e) { me = null; }
     if (!me) return showLogin();
     if (me.must_change_pw) { await loadArt(); return showChangePw(me); }
-    const allowed = { kid: "minifig", coach: "coach", admin: "admin" }[MODE];
-    if (me.role !== allowed) return wrongPlace();
-    if (MODE !== "kid") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
+    if (me.role !== ROOM.role) return wrongPlace();
+    if (ROOM.screen === "staff") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
     try { await loadAll(); } catch (e) { root.innerHTML = `<div class="main"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button> <button class="btn w" id="so3">Sign out</button></div>`; $("#retry").onclick = () => location.reload(); $("#so3").onclick = async () => { await API.signOut(); boot(); }; return; }
     shell(); hero(); go(S.tab);
   }
   G.HUB = { boot, showLogin };
   const UI = G.UI;
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.me && MODE === "kid") API.me(true).then((m) => { if (m) { D.me = m; } }).catch(() => {}); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.me && ROOM.screen === "kid") API.me(true).then((m) => { if (m) { D.me = m; } }).catch(() => {}); });
   boot();
 })(window);
