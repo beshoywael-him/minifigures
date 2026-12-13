@@ -15,10 +15,62 @@
     t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms);
   }
   // modal(title, bodyEl|html, buttons:[{t, cls, fn(close) => bool|Promise}], {wide})
+  // ---------- screen addresses (step 1: Back & swipe) ----------
+  // Every screen sets an address after "#" (for example #team/5) and adds a history entry, so the phone's
+  // Back button, a swipe from the edge, a refresh or a saved link all land on the right screen.
+  // While a form (modal) is open there is one extra entry, so Back closes the form instead of leaving.
+  const router = (() => {
+    let onRoute = null, skipPop = 0, pending = null, pendingModal = false;
+    const modals = [];                        // open forms, newest last: { close(fromBack) }
+    const idx = () => (history.state && history.state.mfIdx) || 0;
+    const current = () => decodeURIComponent(location.hash.replace(/^#/, ""));
+    function push(path) {
+      if (current() === path && !(history.state && history.state.mfModal)) return;
+      if (skipPop) { pending = path; return; }   // a form is still closing: add the entry right after
+      history.pushState({ mfIdx: idx() + 1 }, "", "#" + path);
+    }
+    function replace(path) { history.replaceState({ mfIdx: idx() }, "", "#" + path); }
+    // Back inside the hub when there is a hub screen behind this one, otherwise go to `fallback`.
+    function back(fallback, draw) { if (idx() > 0) history.back(); else { replace(fallback); draw(); } }
+    function modalOpened(entry) {
+      modals.push(entry);
+      if (modals.length !== 1) return;
+      if (skipPop) pendingModal = true;         // the previous form's entry is still being removed
+      else history.pushState({ mfIdx: idx(), mfModal: true }, "", location.href);
+    }
+    function modalClosed(entry, fromBack) {
+      const i = modals.indexOf(entry); if (i < 0) return;
+      modals.splice(i, 1);
+      if (modals.length || fromBack) return;
+      if (pendingModal) { pendingModal = false; return; }   // its entry was never added
+      if (history.state && history.state.mfModal) { skipPop++; history.back(); }
+    }
+    addEventListener("popstate", () => {
+      if (skipPop) {
+        skipPop--;
+        if (pending) { const p = pending; pending = null; push(p); }
+        if (pendingModal) { pendingModal = false; if (modals.length) history.pushState({ mfIdx: idx(), mfModal: true }, "", location.href); }
+        return;
+      }
+      if (modals.length) {                      // Back while a form is open: close the newest form only
+        modals[modals.length - 1].close(true);
+        if (modals.length) history.pushState({ mfIdx: idx(), mfModal: true }, "", location.href);
+        return;
+      }
+      if (onRoute) onRoute(current());
+    });
+    return { push, replace, back, current, modalOpened, modalClosed, on: (fn) => (onRoute = fn), get formOpen() { return modals.length > 0; } };
+  })();
+
   function modal(title, body, buttons = [], o = {}) {
     const m = h(`<div class="modal show" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="box ${o.wide ? "wide" : ""}"><h2>${esc(title)}</h2><div class="mb"></div><div class="err hidden"></div><div class="foot"></div></div></div>`);
     const mb = $(".mb", m); if (typeof body === "string") mb.innerHTML = body; else if (body) mb.append(body);
-    const close = () => { m.remove(); document.removeEventListener("keydown", onKey); if (o.onClose) o.onClose(); };
+    let closed = false;
+    const entry = { close: (fromBack) => close(fromBack) };
+    const close = (fromBack) => {
+      if (closed) return; closed = true;
+      m.remove(); document.removeEventListener("keydown", onKey); router.modalClosed(entry, fromBack === true); if (o.onClose) o.onClose();
+    };
     const onKey = (e) => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
     m.addEventListener("click", (e) => { if (e.target === m) close(); });
@@ -35,6 +87,7 @@
       $(".foot", m).append(btn);
     });
     document.body.append(m);
+    router.modalOpened(entry);
     const f = $("input,textarea,select", m); if (f && !o.noFocus) setTimeout(() => f.focus(), 50);
     return m;
   }
@@ -297,5 +350,23 @@
 
   const coinHtml = '<span class="coin" aria-hidden="true">🪙</span>';
   const studHtml = '<span class="studi" aria-hidden="true"></span>';
-  G.UI = { LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
+  // ---------- quiet refresh (step 2: fresh data) ----------
+  // When someone comes back to the hub (switches back from another app, unlocks the phone), the current
+  // screen reloads its data quietly: no spinner, same scroll position. Never while a form is open or
+  // while something typed on the page has not been saved yet, and at most once every 30 seconds.
+  function onReturn(redraw) {
+    let last = Date.now();
+    document.addEventListener("visibilitychange", async () => {
+      if (document.hidden || Date.now() - last < 30000) return;
+      if (router.formOpen) return;
+      const typing = [...document.querySelectorAll("#view input, #view textarea")].some((el) => el.type !== "checkbox" && el.type !== "file" && el.value !== el.defaultValue);
+      if (typing) return;
+      last = Date.now();
+      const y = scrollY;
+      try { await redraw(); } catch (e) { return; }
+      scrollTo(0, y);
+    });
+  }
+
+  G.UI = { router, onReturn, LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
 })(window);

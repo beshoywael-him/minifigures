@@ -2,6 +2,7 @@
 (function (G) {
   const { $, $$, esc, h, ago, toast, modal, confirmBox, teamTitle, progressBricks, progressPct, tower, nowNext, libraryGrid, openItem, addItemModal, coinHtml, labelChip } = G.UI;
   const API = G.API, FIG = G.FIG;
+  const router = G.UI.router;
   const root = $("#app");
   let ME = null, C = {}, libTab = "idea", ADMIN = false;
 
@@ -15,12 +16,43 @@
       <main class="main" id="view"></main><p class="foot"><a href="#" data-credits>Photos: Wikimedia Commons contributors</a></p></div>`;
     const dr = $("#demoReset"); if (dr) dr.onclick = () => { API.reset(); location.reload(); };
     $("#so").onclick = async () => { await API.signOut(); location.reload(); };
-    dashboard();
+    router.on((path) => show(path));
+    const first = router.current();
+    router.replace(first && parse(first) ? first : "teams");
+    show(router.current());
+    G.UI.onReturn(async () => {
+      const r = parse(router.current());
+      if (r && r.name === "team") return teamPage(r.id, { quiet: true });
+      if (r && r.name === "teams") return dashboard({ quiet: true });
+      throw new Error("no quiet refresh here");   // Layer art and Coaches & teams have their own inputs
+    });
+  }
+
+  // Screen addresses: #teams, #team/5, and for admins #staff (Coaches & teams) and #art (Layer art).
+  function parse(path) {
+    const m = /^team\/(\d+)$/.exec(path || "");
+    if (m) return { name: "team", id: +m[1] };
+    if (path === "teams") return { name: "teams" };
+    if (ADMIN && (path === "staff" || path === "art")) return { name: path };
+    return null;
+  }
+  const toTeams = () => router.back("teams", () => dashboard({ fromRoute: true }));
+  function show(path) {
+    const r = parse(path) || { name: "teams" };
+    if (r.name === "team") return teamPage(r.id, { fromRoute: true });
+    if (r.name === "staff") return assignView({ fromRoute: true });
+    if (r.name === "art") return openArt({ fromRoute: true });
+    return dashboard({ fromRoute: true });
+  }
+  function openArt(o = {}) {
+    if (!o.fromRoute) router.push("art");
+    G.STUDIO.open($("#view"), toTeams);
   }
 
   // ================= DASHBOARD =================
-  async function dashboard() {
-    const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
+  async function dashboard(o = {}) {
+    if (!o.fromRoute && !o.quiet) router.push("teams");
+    const v = $("#view"); if (!o.quiet) v.innerHTML = '<div class="spinner"></div>';
     const teams = await API.teams();
     const ids = teams.map((t) => t.id);
     const [figs, tasks, msgs] = await Promise.all([API.figs(null), ids.length ? API.tasks(ids) : [], ids.length ? API.messages(ids) : []]);
@@ -41,17 +73,18 @@
       boxes.append(b);
     });
     if (ADMIN) {
-      $("#studio").onclick = () => G.STUDIO.open($("#view"), dashboard);
+      $("#studio").onclick = () => openArt();
       $("#annAll").onclick = () => {
         const f = h('<div><label class="field"><span>Message to every Mini Figure</span><textarea class="input" name="b" maxlength="1000"></textarea></label></div>');
         modal("Announcement for everyone", f, [{ t: "Cancel", cls: "w" }, { t: "Post", cls: "g", fn: async () => { const b = $("[name=b]", f).value.trim(); if (!b) throw new Error("Write something first"); await API.postAnnouncement(null, b); toast("Posted to everyone"); } }]);
       };
-      $("#assign").onclick = assignView;
+      $("#assign").onclick = () => assignView();
     }
   }
 
   // ================= ADMIN: coaches & teams =================
-  async function assignView() {
+  async function assignView(o = {}) {
+    if (!o.fromRoute) router.push("staff");
     const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
     const [staff, tc, figs, teams] = await Promise.all([API.staff(), API.teamCoaches(), API.figs(null), API.teams()]);
     const coaches = staff.filter((s) => s.role !== "minifig");
@@ -61,14 +94,15 @@
       ${teams.map((t) => `<tr><td><b>${t.id}</b> ${esc(t.name || "")}</td>${coaches.map((c) => `<td><input type="checkbox" aria-label="${esc(c.display_name)} coaches team ${t.id}" data-t="${t.id}" data-c="${c.id}" ${tc.some((x) => x.team_id === t.id && x.coach_id === c.id) ? "checked" : ""}></td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <div class="card"><h3>Mini Figures' teams</h3><table class="plain"><thead><tr><th>Mini Figure</th><th>Username</th><th>Team</th></tr></thead><tbody>
       ${figs.map((f) => `<tr><td>${esc(f.display_name)}</td><td>${esc(f.username)}</td><td><select class="input" style="min-height:40px;padding:6px" data-f="${f.id}">${teams.map((t) => `<option value="${t.id}" ${t.id === f.team_id ? "selected" : ""}>Team ${t.id}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`;
-    $("#bk").onclick = dashboard;
+    $("#bk").onclick = toTeams;
     $$("input[data-c]", v).forEach((cb) => (cb.onchange = async () => { try { await API.setCoach(+cb.dataset.t, cb.dataset.c, cb.checked); toast("Saved"); } catch (e) { cb.checked = !cb.checked; toast(e.message); } }));
     $$("select[data-f]", v).forEach((s) => (s.onchange = async () => { try { await API.moveFig(s.dataset.f, +s.value); toast("Moved to Team " + s.value); } catch (e) { toast(e.message); } }));
   }
 
   // ================= TEAM PAGE =================
-  async function teamPage(id) {
-    const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
+  async function teamPage(id, o = {}) {
+    if (!o.fromRoute && !o.quiet) router.push("team/" + id);
+    const v = $("#view"); if (!o.quiet) v.innerHTML = '<div class="spinner"></div>';
     function heroInner() {
       return `<div class="row"><span class="num">${id}</span>
         ${team.logo_url ? `<img class="tlogo" src="${esc(team.logo_url)}" alt="">` : ""}<span class="tname">${esc(teamTitle(team))}</span><span class="slot">📅 ${esc(team.slot)}</span></div>${G.UI.layerTag("emergent", true)}`;
@@ -92,7 +126,7 @@
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span><button class="btn sm g" id="addPhoto">+ Add a photo</button></h3><div id="photos"></div></div>
         <div class="card"><h3 id="kidh">Team members (${kids.length})</h3><div id="kids"></div></div>
       </div>`;
-    $("#bk").onclick = dashboard;
+    $("#bk").onclick = toTeams;
 
     // --- mini figures ---
     const fr = $("#figs");
