@@ -111,7 +111,7 @@
     wireDemo();
     G.UI.bell($(".topbar"), $("#so"));
     $$("[data-t]").forEach((b) => (b.onclick = () => go(b.dataset.t)));
-    $("#so").onclick = $("#so2").onclick = async () => { await API.signOut(); D = {}; boot(); };
+    $("#so").onclick = $("#so2").onclick = async () => { forgetSnap(); await API.signOut(); D = {}; boot(); };
   }
   function hero() {
     const t = D.team;
@@ -239,23 +239,58 @@
     };
   }
 
+  // ---------- instant refresh ----------
+  // When the page is reloaded (or closed), the screen as it looked is kept for this browser tab only. On a reload
+  // it is shown at once, the real page loads underneath with fresh data, and the copy is removed once the screen
+  // is ready, at the same scroll position. Nothing can be tapped on the copy. Signing out forgets it.
+  const SNAP_KEY = "mf-snap-" + MODE;
+  let snapEl = null, snapY = 0;
+  try { history.scrollRestoration = "manual"; } catch (e) {}
+  const isLive = () => !!document.querySelector("#app .topbar #so") && !!document.querySelector("#app #view");   // signed in, inside a room
+  addEventListener("pagehide", () => {
+    try {
+      if (!isLive()) return;
+      sessionStorage.setItem(SNAP_KEY, JSON.stringify({ html: root.innerHTML, y: scrollY, hash: location.hash, glow: document.body.classList.contains("glow") }));
+    } catch (e) {}
+  });
+  function dropSnap() { if (snapEl) { snapEl.remove(); snapEl = null; } }
+  function forgetSnap() { try { sessionStorage.removeItem(SNAP_KEY); } catch (e) {} dropSnap(); }
+  (function paintSnap() {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(SNAP_KEY) || "null");
+      if (!s || !s.html || s.hash !== location.hash) return;
+      snapEl = document.createElement("div"); snapEl.id = "snap"; snapEl.setAttribute("aria-hidden", "true"); snapEl.inert = true;
+      snapEl.innerHTML = s.html;
+      document.body.append(snapEl);
+      snapY = s.y || 0; scrollTo(0, snapY);
+      setTimeout(dropSnap, 8000);          // never keep the copy if loading takes unusually long
+    } catch (e) { dropSnap(); }
+  })();
+  // called with the promise of the first real screen: when it is drawn, swap the copy out
+  async function firstPaint(p) {
+    try { await p; } catch (e) {}
+    if (!snapEl) return;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    scrollTo(0, snapY); dropSnap();
+  }
+
   // ================= BOOT =================
   async function boot() {
     root.innerHTML = '<div class="spinner"></div>';
     let me = null;
     try { me = await API.me(true); } catch (e) { me = null; }
-    if (!me) return showLogin();
-    if (me.must_change_pw) { await loadArt(); return showChangePw(me); }
-    if (me.role !== ROOM.role) return wrongPlace();
+    if (!me) { forgetSnap(); return showLogin(); }
+    if (me.must_change_pw) { forgetSnap(); await loadArt(); return showChangePw(me); }
+    if (me.role !== ROOM.role) { forgetSnap(); return wrongPlace(); }
     if (ROOM.screen === "staff") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
     try { await loadAll(); } catch (e) { root.innerHTML = `<div class="main"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button> <button class="btn w" id="so3">Sign out</button></div>`; $("#retry").onclick = () => location.reload(); $("#so3").onclick = async () => { await API.signOut(); boot(); }; return; }
     shell(); hero();
     const start = isTab(G.UI.router.current()) ? G.UI.router.current() : S.tab;
     G.UI.router.replace(start);
     G.UI.router.on((path) => { if (D.me) go(isTab(path) ? path : "home", { fromRoute: true }); });
-    go(start, { fromRoute: true });
+    firstPaint(go(start, { fromRoute: true }));
   }
-  G.HUB = { boot, showLogin };
+  G.HUB = { boot, showLogin, firstPaint, forgetSnap };
   const UI = G.UI;
   if (ROOM.screen === "kid") G.UI.onReturn(async () => {
     if (!D.me || !$("#view")) throw new Error("not signed in");

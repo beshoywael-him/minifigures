@@ -39,7 +39,13 @@
         if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong username or password" : errMsg(error));
         return api.me(true);
       },
-      async signOut() { me = null; try { sb.removeAllChannels(); } catch (e) {} await sb.auth.signOut(); },
+      async signOut() {
+        // this device stops getting this person's phone notifications
+        try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sb.rpc("remove_push_device", { p_endpoint: sub.endpoint }); } catch (e) {}
+        me = null; try { sb.removeAllChannels(); } catch (e) {} await sb.auth.signOut();
+      },
+      async savePushDevice(sub) { const j = sub.toJSON(); ok(await sb.rpc("save_push_device", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent })); },
+      async removePushDevice(endpoint) { ok(await sb.rpc("remove_push_device", { p_endpoint: endpoint })); },
       // ---- notifications (step 3): rows are written by the database; pages only read and mark them ----
       async notifications() { const m = await api.me(); return ok(await sb.from("notifications").select("*").eq("user_id", m.id).order("created_at", { ascending: false }).limit(20)) || []; },
       async unreadCount() { const m = await api.me(); const r = await sb.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", m.id).is("read_at", null); if (r.error) throw r.error; return r.count || 0; },
@@ -227,6 +233,7 @@
         db.session = p.id; save(); return wait(p);
       },
       async signOut() { db.session = null; save(); },
+      async savePushDevice() {}, async removePushDevice() {},
       async notifications() { return wait(myNotifs().slice().sort((a, b) => b.id - a.id).slice(0, 20)); },
       async unreadCount() { return wait(myNotifs().filter((n) => !n.read_at).length); },
       async markRead(ids) { myNotifs().forEach((n) => { if (ids.includes(n.id)) n.read_at = new Date().toISOString(); }); save(); },
