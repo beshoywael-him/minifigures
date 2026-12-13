@@ -279,6 +279,8 @@ input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
 .bellpanel .pushrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 12px; border: 2px dashed var(--ink); border-radius: var(--r-m); font-weight: 700; font-size: 15px; }
 .bellpanel .pushrow span { flex: 1 1 180px; }
 .bellpanel .pushrow[data-state="on"] { border-style: solid; background: #E7F5C8; }
+.bellpanel .pushrow .quiet { flex: 1 1 100%; display: flex; align-items: flex-start; gap: 8px; padding-top: 8px; border-top: 2px dashed rgba(0,0,0,.2); font-size: 14px; cursor: pointer; }
+.bellpanel .pushrow .quiet input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--ink); flex: none; }
 .bellpanel .ni { display: grid; gap: 2px; width: 100%; text-align: left; background: transparent; border: 2px solid transparent; border-radius: var(--r-m); padding: 10px 12px; margin-bottom: 4px; font: inherit; color: inherit; cursor: pointer; }
 .bellpanel .ni:hover, .bellpanel .ni:focus-visible { border-color: var(--ink); }
 .bellpanel .ni.unread { background: #FFF1CF; border-color: var(--mango); }

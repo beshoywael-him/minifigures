@@ -483,7 +483,15 @@
         blocked: `<span>Notifications are blocked for the hub in this device's settings.</span>`,
       }[st];
       if (!T) { row.hidden = true; return; }
-      row.innerHTML = T; row.hidden = false; row.dataset.state = st;
+      row.innerHTML = T + (st === "on" ? `<label class="quiet"><input type="checkbox" data-quiet ${me.quiet_hours === false ? "" : "checked"}> <span><b>Quiet hours</b> 9 pm – 7 am: no buzzing at night, they arrive in the morning</span></label>` : "");
+      row.hidden = false; row.dataset.state = st;
+      const q = $("[data-quiet]", row);
+      if (q) q.onchange = async () => {
+        q.disabled = true;
+        try { const v = await API.setQuietHours(q.checked); me.quiet_hours = v; toast(v ? "Quiet hours on: nothing buzzes 9 pm – 7 am" : "Quiet hours off: notifications come at any hour"); }
+        catch (e) { q.checked = !q.checked; toast(e.message); }
+        q.disabled = false;
+      };
       const on = $("[data-on]", row), off = $("[data-off]", row);
       if (on) on.onclick = async () => { on.disabled = true; try { await push.turnOn(me.id); toast("Notifications are on for this device"); } catch (e) { toast(e.message, 4000); } drawPushRow(row); };
       if (off) off.onclick = async () => { try { await push.turnOff(); toast("Notifications are off for this device"); } catch (e) { toast(e.message); } drawPushRow(row); };
