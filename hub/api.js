@@ -39,7 +39,21 @@
         if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong username or password" : errMsg(error));
         return api.me(true);
       },
-      async signOut() { me = null; await sb.auth.signOut(); },
+      async signOut() { me = null; try { sb.removeAllChannels(); } catch (e) {} await sb.auth.signOut(); },
+      // ---- notifications (step 3): rows are written by the database; pages only read and mark them ----
+      async notifications() { const m = await api.me(); return ok(await sb.from("notifications").select("*").eq("user_id", m.id).order("created_at", { ascending: false }).limit(20)) || []; },
+      async unreadCount() { const m = await api.me(); const r = await sb.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", m.id).is("read_at", null); if (r.error) throw r.error; return r.count || 0; },
+      async markRead(ids) { if (ids.length) ok(await sb.from("notifications").update({ read_at: new Date().toISOString() }).in("id", ids)); },
+      async markAllRead() { const m = await api.me(); ok(await sb.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", m.id).is("read_at", null)); },
+      // calls cb(row) the moment a new notification for this person arrives; returns a stop function
+      watchNotifications(cb) {
+        let ch = null, stopped = false;
+        api.me().then((m) => {
+          if (!m || stopped) return;
+          ch = sb.channel("notif-" + m.id).on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: "user_id=eq." + m.id }, (p) => cb(p.new)).subscribe();
+        });
+        return () => { stopped = true; if (ch) sb.removeChannel(ch); };
+      },
       async me(force) {
         if (me && !force) return me;
         const { data } = await sb.auth.getSession();
@@ -191,6 +205,19 @@
     const coaches = (t) => role() === "admin" || (role() === "coach" && db.team_coaches.some((c) => c.team_id === t && c.coach_id === db.session));
     const see = (t) => coaches(t) || (role() === "minifig" && meRow().team_id === t);
     const need = (c, msg) => { if (!c) throw new Error(msg || "Not allowed"); };
+    // same rules as the database triggers (step 3)
+    const notifWatchers = [];
+    const teamLabel = (t) => { const x = db.teams.find((y) => y.id === t); return x && x.name ? x.name : "Team " + t; };
+    const kidsOf = (t) => db.profiles.filter((p) => p.role === "minifig" && p.team_id === t).map((p) => p.id);
+    const notify = (targets, kind, title, body, team, link, ref) => {
+      db.notifications = db.notifications || [];
+      [...new Set(targets)].filter((u) => u && u !== db.session).forEach((u) => {
+        const n = { id: ++db.n, user_id: u, kind, title: title.slice(0, 140), body: (body || "").slice(0, 280), team_id: team, link, ref, created_at: new Date().toISOString(), read_at: null };
+        db.notifications.push(n);
+      });
+    };
+    const unnotify = (ref) => { db.notifications = (db.notifications || []).filter((n) => n.ref !== ref); };
+    const myNotifs = () => (db.notifications || []).filter((n) => n.user_id === db.session);
     const api = {
       demo: true,
       reset() { localStorage.removeItem(KEY); db = seed(); },
@@ -200,6 +227,13 @@
         db.session = p.id; save(); return wait(p);
       },
       async signOut() { db.session = null; save(); },
+      async notifications() { return wait(myNotifs().slice().sort((a, b) => b.id - a.id).slice(0, 20)); },
+      async unreadCount() { return wait(myNotifs().filter((n) => !n.read_at).length); },
+      async markRead(ids) { myNotifs().forEach((n) => { if (ids.includes(n.id)) n.read_at = new Date().toISOString(); }); save(); },
+      async markAllRead() { myNotifs().forEach((n) => { if (!n.read_at) n.read_at = new Date().toISOString(); }); save(); },
+      watchNotifications(cb) { notifWatchers.push(cb); return () => { const i = notifWatchers.indexOf(cb); if (i >= 0) notifWatchers.splice(i, 1); }; },
+      // demo only: deliver a notification as if someone else had caused it (used by tests and the reset button)
+      _deliver(n) { const row = Object.assign({ id: ++db.n, user_id: db.session, kind: "announcement", title: "", body: "", team_id: null, link: "home", ref: null, created_at: new Date().toISOString(), read_at: null }, n); (db.notifications = db.notifications || []).push(row); save(); notifWatchers.forEach((f) => f(JSON.parse(JSON.stringify(row)))); },
       async me() { return wait(meRow() || null); },
       async changePassword(pw) {
         if (!pw || pw.length < 6) throw new Error("Use at least 6 letters or numbers");
@@ -226,12 +260,14 @@
         need(see(t.team_id));
         const row = Object.assign({ id: ++db.n, status: "todo", details: "", created_at: new Date().toISOString(), created_by: db.session }, t);
         if (role() === "minifig") { const open = db.tasks.filter((x) => x.team_id === t.team_id && x.status !== "done"); row.priority = open.length ? Math.max(...open.map((x) => x.priority)) : 1; }
-        db.tasks.push(row); save(); return wait(row);
+        db.tasks.push(row);
+        if (role() !== "minifig") notify(kidsOf(row.team_id), "task", "🧱 New task: " + row.title, row.details, row.team_id, "tasks", "task:" + row.id);
+        save(); return wait(row);
       },
       async updateTask(id, patch) { const t = db.tasks.find((x) => x.id === id); need(t && coaches(t.team_id)); if (patch.status) api._guard(t, patch.status); Object.assign(t, patch); save(); return wait(t); },
       _guard(t, status) { if (status === "done" && db.tasks.some((x) => x.team_id === t.team_id && x.status !== "done" && x.priority < t.priority && x.id !== t.id)) throw new Error("Finish the more important tasks first!"); },
       async setTaskStatus(id, status) { const t = db.tasks.find((x) => x.id === id); need(t && see(t.team_id), "Not your task"); api._guard(t, status); t.status = status; save(); },
-      async deleteTask(id) { const t = db.tasks.find((x) => x.id === id); need(t && (coaches(t.team_id) || (t.created_by === db.session && t.status !== "done"))); db.tasks = db.tasks.filter((x) => x.id !== id); save(); },
+      async deleteTask(id) { const t = db.tasks.find((x) => x.id === id); need(t && (coaches(t.team_id) || (t.created_by === db.session && t.status !== "done"))); db.tasks = db.tasks.filter((x) => x.id !== id); unnotify("task:" + id); save(); },
       async library(team) { return wait(see(team) ? db.library.filter((l) => l.team_id === team).sort((a, b) => b.id - a.id) : []); },
       async addLibrary(item, file) {
         need(see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id)));
@@ -256,11 +292,18 @@
       async photoUrls(paths) { const o = {}; paths.forEach((p) => (o[p] = p)); return o; },
       async uploadLogo(team, file) { const b = await shrink(file, 400, 0.85); return await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); },
       async announcements(team) { return wait(db.announcements.filter((a) => (team === "all" ? a.team_id == null : a.team_id == null || a.team_id === team)).sort((a, b) => b.id - a.id)); },
-      async postAnnouncement(team, body) { need(team == null ? role() === "admin" : coaches(team)); const a = { id: ++db.n, team_id: team, body, created_by: db.session, created_at: new Date().toISOString() }; db.announcements.push(a); save(); return wait(a); },
-      async deleteAnnouncement(id) { db.announcements = db.announcements.filter((a) => a.id !== id); save(); },
+      async postAnnouncement(team, body) { need(team == null ? role() === "admin" : coaches(team)); const a = { id: ++db.n, team_id: team, body, created_by: db.session, created_at: new Date().toISOString() }; db.announcements.push(a);
+        if (team == null) notify(db.profiles.map((p) => p.id), "announcement", "📣 News for everyone", body, null, "home", "ann:" + a.id);
+        else notify(kidsOf(team), "announcement", "📣 New announcement", body, team, "home", "ann:" + a.id);
+        save(); return wait(a); },
+      async deleteAnnouncement(id) { db.announcements = db.announcements.filter((a) => a.id !== id); unnotify("ann:" + id); save(); },
       async messages(team) { const ts = Array.isArray(team) ? team : [team]; return wait(db.messages.filter((m) => ts.includes(m.team_id) && see(m.team_id)).sort((a, b) => b.id - a.id)); },
-      async sendMessage(team, kind, body) { need(role() === "minifig" && meRow().team_id === team); const m = { id: ++db.n, team_id: team, author_id: db.session, kind, body, reply: null, created_at: new Date().toISOString() }; db.messages.push(m); save(); return wait(m); },
-      async reply(id, text) { const m = db.messages.find((x) => x.id === id); need(m && coaches(m.team_id)); m.reply = text; m.replied_at = new Date().toISOString(); save(); return wait(m); },
+      async sendMessage(team, kind, body) { need(role() === "minifig" && meRow().team_id === team); const m = { id: ++db.n, team_id: team, author_id: db.session, kind, body, reply: null, created_at: new Date().toISOString() }; db.messages.push(m);
+        notify(db.team_coaches.filter((c) => c.team_id === team).map((c) => c.coach_id), "question", (kind === "feedback" ? "💭 Feedback from " : "❓ Question from ") + meRow().display_name + " · " + teamLabel(team), body, team, "team/" + team, "msg:" + m.id);
+        save(); return wait(m); },
+      async reply(id, text) { const m = db.messages.find((x) => x.id === id); need(m && coaches(m.team_id)); const changed = m.reply !== text; m.reply = text; m.replied_at = new Date().toISOString();
+        if (changed) notify(kidsOf(m.team_id), "reply", "💬 " + meRow().display_name + " answered", text, m.team_id, "ask", "msg:" + m.id);
+        save(); return wait(m); },
       async art() { return wait(Object.assign({}, db.art || {})); },
       async setArt(key, blob) {
         need(role() === "admin", "Admins only");
