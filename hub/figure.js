@@ -1,13 +1,6 @@
-/* Mini Figures — figures built from REAL photos of LEGO parts (uploaded by admins in the Parts Studio).
-   No drawn artwork: until parts exist, a kid shows a round photo sticker of a rainforest animal. */
+/* Mini Figures — each kid is one of six minifig pictures (hub/figs/*.png).
+   Also holds the real rainforest photos (Wikimedia Commons) used by the hidden eggs. */
 (function (G) {
-  const SLOTS = ["legs", "torso", "head", "hair", "hat", "acc"];           // back to front
-  const NEEDED = ["legs", "torso", "head"];
-  // Where each part sits on the figure, as fractions of the figure box (w = width, x = shift from centre, y = top).
-  const FIT = { legs: { w: 0.62, x: 0, y: 0.6 }, torso: { w: 0.86, x: 0, y: 0.33 }, head: { w: 0.44, x: 0, y: 0.08 },
-    hair: { w: 0.54, x: 0, y: 0.02 }, hat: { w: 0.58, x: 0, y: -0.03 }, acc: { w: 0.36, x: 0.34, y: 0.42 } };
-  const LABEL = { head: "Faces", hair: "Hair", hat: "Hats", torso: "Torsos", legs: "Legs", acc: "Extras" };
-
   // Real rainforest photos from Wikimedia Commons (free licences, credited in the app).
   const PHOTOS = {
     fireflies: { file: "Fireflies (35082682316).jpg", name: "Fireflies at night" },
@@ -24,18 +17,7 @@
   };
   const photo = (k, w = 400) => "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(PHOTOS[k].file) + "?width=" + w;
   const photoPage = (k) => "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(PHOTOS[k].file.replace(/ /g, "_"));
-  const ANIMALS = ["frog", "toucan", "morpho", "mushroom", "firefly"];
 
-  let parts = [];           // active parts with url (from the store)
-  const byId = {};
-  function setParts(list) { parts = (list || []).filter((p) => p.url); parts.forEach((p) => (byId[p.id] = p)); }
-  function defaults() { const d = {}; NEEDED.forEach((s) => { const f = parts.find((p) => p.slot === s && p.price === 0); if (f) d[s] = f.id; }); return d; }
-  function resolve(look) {
-    const d = defaults(), L = Object.assign({}, d, look || {});
-    const out = {}; SLOTS.forEach((s) => { const p = L[s] && L[s] !== "none" ? byId[L[s]] : null; if (p) out[s] = p; });
-    return out;
-  }
-  const hasFigure = (look) => { const r = resolve(look); return NEEDED.every((s) => r[s]); };
   const hash = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -47,8 +29,5 @@
     const f = figOf(look, o.seed);
     return `<span class="mfx" style="height:${H}px" role="img" aria-label="${esc(o.label || "Mini Figure")}"><img src="${G.HUB_BASE || ""}figs/${f}.png" alt="" loading="lazy"></span>`;
   }
-  // One part on its own (store shelf, studio list)
-  function partImg(p, size = 90) { return `<span class="mf-part" style="width:${size}px;height:${size}px"><img src="${esc(p.url)}" alt="${esc(p.name)}" loading="lazy"></span>`; }
-
-  G.FIG = { FIGS, figOf, SLOTS, NEEDED, FIT, LABEL, PHOTOS, photo, photoPage, setParts, defaults, resolve, hasFigure, render, partImg, get parts() { return parts; } };
+  G.FIG = { FIGS, figOf, PHOTOS, photo, photoPage, render };
 })(window);

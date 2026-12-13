@@ -4,7 +4,7 @@
   const API = G.API, FIG = G.FIG, EGGS = G.EGGS;
   const MODE = G.HUB_MODE || "kid";          // kid | coach | admin
   const root = $("#app");
-  const S = { tab: "home", libTab: "idea", storeTab: "head" };
+  const S = { tab: "home", libTab: "idea" };
   const TITLE = { kid: "Mini Figures<br>Hub", coach: "Coach Room", admin: "Admin Room" };
 
   function demoBanner() {
@@ -22,7 +22,7 @@
   }
 
   function wireDemo() { const b = $("#demoReset"); if (b) b.onclick = () => { API.reset(); location.reload(); }; }
-  async function loadParts() { try { FIG.setParts(await API.parts()); } catch (e) {} try { G.UI.setArt(await API.art()); } catch (e) {} }
+  async function loadArt() { try { G.UI.setArt(await API.art()); } catch (e) {} }
 
   // ================= LOGIN =================
   async function showLogin() {
@@ -38,7 +38,7 @@
       <div class="floorband lay" data-layer="floor" ${G.UI.layerBg("floor")}><p class="foot"><a href="#" data-credits>Photos: Wikimedia Commons contributors</a></p></div></div>`;
     wireDemo(); pwToggles(document);
     try {
-      await loadParts();
+      await loadArt();
       $("#ha").innerHTML = G.UI.mascot("hero") || G.UI.mascot("emergent");
       // every figure design once, always in the same order
       const sz = innerWidth < 600 ? 50 : innerWidth < 1000 ? 80 : 110;
@@ -88,7 +88,7 @@
   async function loadAll() {
     const me = await API.me(true);
     const t = me.team_id;
-    const [team, figs, coaches, kids, tasks, ann] = await Promise.all([API.team(t), API.figs(t), API.myCoaches(), API.kids(t), API.tasks(t), API.announcements(t), loadParts()]);
+    const [team, figs, coaches, kids, tasks, ann] = await Promise.all([API.team(t), API.figs(t), API.myCoaches(), API.kids(t), API.tasks(t), API.announcements(t), loadArt()]);
     D = Object.assign(D, { me, team, figs, coaches, kids, tasks, ann });
   }
 
@@ -111,7 +111,6 @@
     $("#hero").innerHTML = `<div class="wrap enter"><div class="row">${t && t.logo_url ? `<img class="tlogo" src="${esc(t.logo_url)}" alt="">` : ""}<span class="tname">${esc(teamTitle(t))}</span>${t ? `<span class="slot">📅 ${esc(t.slot)}</span>` : ""}</div>${G.UI.layerTag("emergent", true)}
       <div class="parade">${parade(D.figs, D.me.id, innerWidth < 600 ? 120 : 170)}</div>${EGGS.sticker("firefly", "corner-r", 44)}</div>${G.UI.mascot("emergent")}`;
   }
-  function wallet() {}
 
   function go(tab) {
     S.tab = tab;
@@ -234,15 +233,15 @@
     let me = null;
     try { me = await API.me(true); } catch (e) { me = null; }
     if (!me) return showLogin();
-    if (me.must_change_pw) { await loadParts(); return showChangePw(me); }
+    if (me.must_change_pw) { await loadArt(); return showChangePw(me); }
     const allowed = { kid: "minifig", coach: "coach", admin: "admin" }[MODE];
     if (me.role !== allowed) return wrongPlace();
-    if (MODE !== "kid") { await loadParts(); return G.COACH.start(me, MODE === "admin"); }
+    if (MODE !== "kid") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
     try { await loadAll(); } catch (e) { root.innerHTML = `<div class="main"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button> <button class="btn w" id="so3">Sign out</button></div>`; $("#retry").onclick = () => location.reload(); $("#so3").onclick = async () => { await API.signOut(); boot(); }; return; }
     shell(); hero(); go(S.tab);
   }
   G.HUB = { boot, showLogin };
   const UI = G.UI;
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.me && MODE === "kid") API.me(true).then((m) => { if (m) { D.me = m; wallet(); } }).catch(() => {}); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.me && MODE === "kid") API.me(true).then((m) => { if (m) { D.me = m; } }).catch(() => {}); });
   boot();
 })(window);

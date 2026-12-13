@@ -1,7 +1,7 @@
-/* Parts Studio (admins): add any picture of a LEGO piece (file, drag-and-drop or paste) → optional background cut → place it → price it. */
+/* Layer art (admins): one picture per rainforest layer and the sign-in page. A plain white background is cut out. */
 (function (G) {
-  const { $, $$, esc, h, toast, modal, confirmBox } = G.UI;
-  const API = G.API, FIG = G.FIG;
+  const { $, $$, esc, h, toast, confirmBox } = G.UI;
+  const API = G.API;
 
   // Remove a plain background by flood-filling from the photo's edges, then trim to the piece.
   function cutout(img, tol) {
@@ -87,72 +87,6 @@
       im.src = URL.createObjectURL(file);
     }));
     $$("[data-x]", box).forEach((b) => (b.onclick = async () => { if (await confirmBox("Remove this picture?", "The layer will show without art.", "Remove", "r")) { await API.clearArt(b.dataset.x); artCard(box); } }));
-  }
-
-  function editor(part, done) {
-    let blob = null, img = null, dataUrl = part ? part.url : null;
-    const fit = Object.assign({}, FIG.FIT[part ? part.slot : "head"], part ? part.fit : {});
-    const f = h(`<div class="studio">
-      <div class="col">${part ? "" : `<label class="btn w" style="cursor:pointer;width:100%">Choose a picture<input type="file" id="sf" accept="image/*" hidden></label>
-        <p class="muted" style="margin:8px 0 0;text-align:center">or drop it here, or copy a picture and press Ctrl+V</p>
-        <label class="chk"><input type="checkbox" id="cb" checked> Remove the background</label>
-        <label class="field" id="tolf"><span>Background cut strength</span><input type="range" id="tol" min="10" max="90" value="38"></label>`}
-        <div class="checker" id="cut">${part ? `<img src="${esc(part.url)}" alt="">` : '<span class="muted">Your piece shows here</span>'}</div></div>
-      <div class="col"><div class="stage night" id="pv"></div>
-        <label class="field"><span>Size</span><input type="range" id="fw" min="0.15" max="1.3" step="0.01" value="${fit.w}"></label>
-        <label class="field"><span>Left / right</span><input type="range" id="fx" min="-0.6" max="0.6" step="0.01" value="${fit.x}"></label>
-        <label class="field"><span>Up / down</span><input type="range" id="fy" min="-0.3" max="1" step="0.01" value="${fit.y}"></label></div>
-      <div class="col" style="grid-column:1/-1"><div class="grid g2" style="gap:10px">
-        <label class="field"><span>Name</span><input class="input" id="nm" maxlength="40" value="${esc(part ? part.name : "")}" placeholder="e.g. Big smile, Explorer vest"></label>
-        <label class="field"><span>Type</span><select class="input" id="sl" ${part ? "disabled" : ""}>${FIG.SLOTS.slice().reverse().map((s) => `<option value="${s}" ${part && part.slot === s ? "selected" : ""}>${FIG.LABEL[s]}</option>`).join("")}</select></label>
-        <label class="field"><span>Price in gold coins (0 = free for all)</span><input class="input" id="pr" type="number" min="0" max="50" value="${part ? part.price : 0}"></label>
-        ${part ? `<label class="chk"><input type="checkbox" id="ac" ${part.active ? "checked" : ""}> Show in the store</label>` : ""}</div></div></div>`);
-    const slot = () => (part ? part.slot : $("#sl", f).value);
-    const preview = () => {
-      if (!dataUrl) { $("#pv", f).innerHTML = '<span class="muted" style="padding:20px;display:block">Preview</span>'; return; }
-      const temp = { id: "__temp", slot: slot(), url: dataUrl, price: 0, fit: { w: +$("#fw", f).value, x: +$("#fx", f).value, y: +$("#fy", f).value } };
-      const base = ALL.filter((p) => p.active && p.id !== (part && part.id));
-      FIG.setParts(base.concat([temp]));
-      const look = Object.assign({}, FIG.defaults(), { [temp.slot]: "__temp" });
-      const full = FIG.hasFigure(look);
-      $("#pv", f).innerHTML = full ? FIG.render(look, { size: 170 }) : `<div style="position:relative;width:170px;height:246px;margin:auto"><img src="${esc(dataUrl)}" alt="" style="position:absolute;width:${temp.fit.w * 170}px;left:${85 + temp.fit.x * 170}px;top:${temp.fit.y * 246}px;transform:translateX(-50%)"></div>`;
-      FIG.setParts(base);
-    };
-    const runCut = () => {
-      if (!img) return; const cutOn = $("#cb", f).checked; $("#tolf", f).classList.toggle("hidden", !cutOn);
-      const c = cutOn ? cutout(img, +$("#tol", f).value) : asIs(img);
-      if (!c) { $("#cut", f).innerHTML = '<span class="err">Nothing left after cutting. Lower the strength.</span>'; return; }
-      dataUrl = c.toDataURL("image/png"); c.toBlob((b) => (blob = b), "image/png");
-      $("#cut", f).innerHTML = `<img src="${dataUrl}" alt="Cut-out">`; preview();
-    };
-    if (!part) {
-      const load = (file) => {
-        if (!file || !/^image\//.test(file.type)) { toast("That isn't a picture"); return; }
-        const im = new Image(); im.onload = () => { img = im; $("#cb", f).checked = !hasAlpha(im); runCut(); };
-        im.onerror = () => toast("This picture can't be opened. Try a JPG or PNG."); im.src = URL.createObjectURL(file);
-      };
-      $("#sf", f).onchange = (e) => load(e.target.files[0]);
-      $("#cb", f).onchange = runCut;
-      f.addEventListener("dragover", (e) => { e.preventDefault(); f.classList.add("drop"); });
-      f.addEventListener("dragleave", () => f.classList.remove("drop"));
-      f.addEventListener("drop", (e) => { e.preventDefault(); f.classList.remove("drop"); load(e.dataTransfer.files[0]); });
-      const onPaste = (e) => { const it = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith("image/")); if (it) { e.preventDefault(); load(it.getAsFile()); } };
-      document.addEventListener("paste", onPaste); f._unpaste = () => document.removeEventListener("paste", onPaste);
-      $("#tol", f).oninput = () => { clearTimeout(f._t); f._t = setTimeout(runCut, 120); };
-      $("#sl", f).onchange = () => { const d = FIG.FIT[slot()]; $("#fw", f).value = d.w; $("#fx", f).value = d.x; $("#fy", f).value = d.y; preview(); };
-    }
-    ["#fw", "#fx", "#fy"].forEach((s) => ($(s, f).oninput = preview));
-    const btns = [{ t: "Cancel", cls: "w" }];
-    btns.push({ t: part ? "Save" : "Save piece", cls: "g", fn: async () => {
-      const name = $("#nm", f).value.trim(); if (!name) throw new Error("Give the piece a name");
-      const price = Math.max(0, Math.min(50, parseInt($("#pr", f).value, 10) || 0));
-      const fitv = { w: +$("#fw", f).value, x: +$("#fx", f).value, y: +$("#fy", f).value };
-      if (part) await API.updatePart(part.id, { name, price, fit: fitv, active: $("#ac", f).checked });
-      else { if (!blob) throw new Error("Add a picture first"); await API.addPart({ slot: slot(), name, price, fit: fitv }, blob); }
-      toast("Saved"); done();
-    } });
-    modal(part ? "Edit piece" : "Add a piece", f, btns, { wide: true, noFocus: true, onClose: () => f._unpaste && f._unpaste() });
-    setTimeout(preview, 30);
   }
 
   G.STUDIO = { open, cutout };
