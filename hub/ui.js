@@ -59,7 +59,8 @@
       }
       if (onRoute) onRoute(current());
     });
-    return { push, replace, back, current, modalOpened, modalClosed, on: (fn) => (onRoute = fn), get formOpen() { return modals.length > 0; } };
+    function open(path) { push(path); if (onRoute) onRoute(path); }
+    return { push, replace, back, open, current, modalOpened, modalClosed, on: (fn) => (onRoute = fn), get formOpen() { return modals.length > 0; } };
   })();
 
   function modal(title, body, buttons = [], o = {}) {
@@ -368,5 +369,69 @@
     });
   }
 
-  G.UI = { router, onReturn, LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
+  // ---------- notification bell (step 3) ----------
+  // A ring icon in the top bar with the number of unread notifications. Tapping it opens the newest 20;
+  // tapping one opens its screen and marks it read. New ones arrive live (and show a short message).
+  const SPOT = { announcement: "#L-floor", question: "#msgs", reply: "#L-floor, .msg", task: ".level.now" };
+  let bellStop = null;
+  function bell(bar, before) {
+    if (bellStop) bellStop();
+    const API = G.API;
+    const btn = h('<button type="button" class="btn sm w bell" aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">🔔</span><b class="bdg hidden" aria-hidden="true"></b></button>');
+    bar.insertBefore(btn, before || null);
+    const bdg = $(".bdg", btn);
+    let count = 0, panel = null, entry = null;
+    const paint = () => {
+      bdg.textContent = count > 9 ? "9+" : String(count);
+      bdg.classList.toggle("hidden", count <= 0);
+      btn.setAttribute("aria-label", count ? `Notifications, ${count} unread` : "Notifications");
+    };
+    const refreshCount = async () => { try { count = await API.unreadCount(); paint(); } catch (e) {} };
+    function closePanel(fromBack) {
+      if (!panel) return;
+      panel.remove(); panel = null; btn.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", outside, true); document.removeEventListener("keydown", onKey);
+      const e = entry; entry = null; router.modalClosed(e, fromBack === true);
+    }
+    const outside = (e) => { if (panel && !panel.contains(e.target) && !btn.contains(e.target)) closePanel(); };
+    const onKey = (e) => { if (e.key === "Escape") closePanel(); };
+    async function goTo(n) {
+      closePanel();
+      if (!n.read_at) { n.read_at = new Date().toISOString(); count = Math.max(0, count - 1); paint(); try { await API.markRead([n.id]); } catch (e) {} }
+      if (!n.link) return;
+      router.open(n.link);
+      const sel = SPOT[n.kind];
+      if (sel) for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 150)); const el = document.querySelector(sel); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); break; } }
+    }
+    async function openPanel() {
+      panel = h(`<div class="bellpanel" role="dialog" aria-label="Notifications"><div class="bh"><b>Notifications</b><button type="button" class="link" data-all>Mark all as read</button></div><div class="bl"><div class="spinner"></div></div></div>`);
+      panel.style.top = Math.max(8, Math.round(btn.getBoundingClientRect().bottom + 10)) + "px";
+      document.body.append(panel); btn.setAttribute("aria-expanded", "true");
+      entry = { close: (fromBack) => closePanel(fromBack) }; router.modalOpened(entry);
+      setTimeout(() => { document.addEventListener("click", outside, true); document.addEventListener("keydown", onKey); }, 0);
+      $("[data-all]", panel).onclick = async () => { try { await API.markAllRead(); count = 0; paint(); $$(".ni.unread", panel).forEach((x) => x.classList.remove("unread")); } catch (e) { toast(e.message); } };
+      let list = [];
+      try { list = await API.notifications(); } catch (e) { if (panel) $(".bl", panel).innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+      if (!panel) return;
+      const bl = $(".bl", panel); bl.innerHTML = list.length ? "" : '<p class="muted" style="margin:8px 4px">Nothing new yet.</p>';
+      list.forEach((n) => {
+        const it = h(`<button type="button" class="ni ${n.read_at ? "" : "unread"}"><b>${esc(n.title)}</b>${n.body ? `<span class="nb">${esc(n.body)}</span>` : ""}<span class="muted nt">${esc(ago(n.created_at))}</span></button>`);
+        it.onclick = () => goTo(n);
+        bl.append(it);
+      });
+    }
+    btn.onclick = () => (panel ? closePanel() : openPanel());
+    const stopWatch = API.watchNotifications((n) => {
+      count++; paint();
+      toast("🔔 " + n.title, 3500);
+      if (panel) { closePanel(); openPanel(); }
+    });
+    const onVis = () => { if (!document.hidden) refreshCount(); };   // the live link can drop while a phone sleeps
+    document.addEventListener("visibilitychange", onVis);
+    refreshCount();
+    bellStop = () => { stopWatch(); document.removeEventListener("visibilitychange", onVis); closePanel(); btn.remove(); bellStop = null; };
+    return bellStop;
+  }
+
+  G.UI = { router, onReturn, bell, LAYERS, LAYER_ORDER, layerTag, layerBg, setArt, mascot, bigword, get ART() { return ART; }, $, $$, esc, h, ago, toast, modal, confirmBox, labelChip, teamTitle, parade, progressPct, progressBricks, levels, nowNext, tower, libraryGrid, openItem, addItemModal, coinHtml, studHtml };
 })(window);

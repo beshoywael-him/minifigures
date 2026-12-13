@@ -109,6 +109,7 @@
         <section class="teamhero lay" id="hero" data-layer="emergent" ${G.UI.layerBg("emergent")}></section><main class="main" id="view"></main></div>
       <nav class="bottomnav">${nav()}</nav>`;
     wireDemo();
+    G.UI.bell($(".topbar"), $("#so"));
     $$("[data-t]").forEach((b) => (b.onclick = () => go(b.dataset.t)));
     $("#so").onclick = $("#so2").onclick = async () => { await API.signOut(); D = {}; boot(); };
   }

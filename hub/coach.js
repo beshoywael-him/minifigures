@@ -16,6 +16,7 @@
       <main class="main" id="view"></main><p class="foot"><a href="#" data-credits>Photos: Wikimedia Commons contributors</a></p></div>`;
     const dr = $("#demoReset"); if (dr) dr.onclick = () => { API.reset(); location.reload(); };
     $("#so").onclick = async () => { await API.signOut(); location.reload(); };
+    G.UI.bell($(".topbar"), $("#so"));
     router.on((path) => show(path));
     const first = router.current();
     router.replace(first && parse(first) ? first : "teams");
