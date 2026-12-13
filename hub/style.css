@@ -58,8 +58,6 @@ a { color: inherit; text-underline-offset: 3px; }
 .mf .mf-p { position: absolute; transform: translateX(-50%); height: auto; max-width: none; pointer-events: none; user-select: none; }
 .mf-animal { display: inline-block; flex: none; border-radius: 50%; overflow: hidden; border: 3px solid var(--ink); box-shadow: var(--hard-s); background: var(--teal-d); }
 .mf-animal img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mf-part { display: inline-grid; place-items: center; border-radius: var(--r-m); background: var(--sand); }
-.mf-part img { max-width: 86%; max-height: 86%; object-fit: contain; }
 
 /* ---------- 3D animal art + giant layer words ---------- */
 .mascot { position: absolute; right: var(--edge, var(--gutter)); top: -80px; width: clamp(130px, 19vw, 250px); height: auto; z-index: 1; pointer-events: none; filter: drop-shadow(6px 8px 0 rgba(28,26,23,.25)); animation: popin .8s var(--m-ease-enter) .2s both; }
@@ -248,11 +246,6 @@ input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
 .item.cant { opacity: .65; }
 
 /* studio + layer art */
-.studio { display: grid; gap: 16px; grid-template-columns: 1fr; border-radius: var(--r-l); }
-.studio.drop { box-shadow: 0 0 0 4px var(--mango); }
-.studio .checker { margin-top: 10px; min-height: 200px; border-radius: var(--r-l); border: 2px solid var(--ink); display: grid; place-items: center; padding: 10px; background: repeating-conic-gradient(#ece3cf 0 25%, #fff 0 50%) 0 0 / 18px 18px; }
-.studio .checker img { max-height: 260px; }
-.studio .stage { min-height: 280px; justify-content: center; }
 .tips { margin: 0 0 14px; padding-left: 22px; } .tips li { margin: 4px 0; }
 .figbox { border-radius: var(--r-m); border: 2px solid var(--ink); padding: 8px; display: grid; place-items: center; min-width: 90px; min-height: 110px; }
 .artgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
@@ -331,7 +324,6 @@ body.glow .login { background: #082420; }
   .topnav .navbtn .ni { width: 26px; height: 26px; font-size: 18px; }
   .g2 { grid-template-columns: 1fr 1fr; }
   .storewrap { grid-template-columns: 300px 1fr; align-items: start; }
-  .studio { grid-template-columns: 1fr 1fr; }
 }
 @media (min-width: 1100px) {
   :root { --side: 232px; }

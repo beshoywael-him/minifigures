@@ -69,12 +69,15 @@
   // ================= TEAM PAGE =================
   async function teamPage(id) {
     const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
-    const [team, figs, tasks, kids, ann, msgs, lib] = await Promise.all([API.team(id), API.figs(id), API.tasks(id), API.kids(id), API.announcements(id), API.messages(id), API.library(id)]);
+    function heroInner() {
+      return `<div class="row"><span class="num">${id}</span>
+        ${team.logo_url ? `<img class="tlogo" src="${esc(team.logo_url)}" alt="">` : ""}<span class="tname">${esc(teamTitle(team))}</span><span class="slot">📅 ${esc(team.slot)}</span></div>${G.UI.layerTag("emergent", true)}`;
+    }
+    let [team, figs, tasks, kids, ann, msgs, lib] = await Promise.all([API.team(id), API.figs(id), API.tasks(id), API.kids(id), API.announcements(id), API.messages(id), API.library(id)]);
     if (!team) { v.innerHTML = '<div class="err">You can\'t open this team.</div>'; return; }
-    const T = { team, figs, tasks, kids, ann: ann.filter((a) => a.team_id === id), msgs, lib };
+    ann = ann.filter((a) => a.team_id === id);
     v.innerHTML = `<button class="btn sm w back" id="bk">◀ All teams</button>
-      <section class="teamhero lay card" data-layer="emergent" ${G.UI.layerBg("emergent")} style="padding:16px;margin-bottom:16px"><div class="row"><span class="num">${id}</span>
-        ${team.logo_url ? `<img class="tlogo" src="${esc(team.logo_url)}" alt="">` : ""}<span class="tname">${esc(teamTitle(team))}</span><span class="slot">📅 ${esc(team.slot)}</span></div>${G.UI.layerTag("emergent", true)}</section>
+      <section class="teamhero lay card" id="thero" data-layer="emergent" ${G.UI.layerBg("emergent")} style="padding:16px;margin-bottom:16px">${heroInner()}</section>
       <div class="grid" style="gap:16px">
         <div class="card"><h3>Mini Figures</h3><div class="figrow" id="figs"></div></div>
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Task queue</span><button class="btn sm g" id="addT">+ Add task</button></h3>
@@ -87,13 +90,15 @@
         </div>
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Ideas library</span><button class="btn sm g" id="addIdea">+ Idea for the team</button></h3><div id="lib"></div></div>
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span><button class="btn sm g" id="addPhoto">+ Add a photo</button></h3><div id="photos"></div></div>
-        <div class="card"><h3>Team members (${kids.length})</h3><div id="kids"></div></div>
+        <div class="card"><h3 id="kidh">Team members (${kids.length})</h3><div id="kids"></div></div>
       </div>`;
     $("#bk").onclick = dashboard;
-    const refresh = () => teamPage(id);
 
     // --- mini figures ---
     const fr = $("#figs");
+    const drawFigs = async (reload) => {
+    if (reload) figs = await API.figs(id);
+    fr.innerHTML = "";
     if (!figs.length) fr.innerHTML = '<p class="muted">No Mini Figure on this team yet.</p>';
     figs.forEach((f) => {
       const c = h(`<div class="figcard"><div class="night figbox">${FIG.render(f.look, { size: 80, seed: f.username, label: f.display_name })}</div><div style="flex:1;min-width:0"><div style="font-family:var(--display);font-size:19px">${esc(f.display_name)}</div>
@@ -104,11 +109,13 @@
         const fm = h(`<div><p>Give <b>${esc(f.display_name)}</b> a new temporary password. They will have to change it when they sign in.</p><label class="field"><span>Temporary password</span><input class="input" name="p" value="${p}"></label></div>`);
         modal("New password", fm, [{ t: "Cancel", cls: "w" }, { t: "Set password", cls: "r", fn: async () => {
           const pw = $("[name=p]", fm).value.trim(); await API.resetPassword(f.id, pw);
-          modal("Done", `<p>Tell ${esc(f.display_name)}:</p><p style="font-size:20px">Username: <b>${esc(f.username)}</b><br>Password: <b>${esc(pw)}</b></p>`, [{ t: "OK", cls: "g" }], { noFocus: true }); refresh();
+          modal("Done", `<p>Tell ${esc(f.display_name)}:</p><p style="font-size:20px">Username: <b>${esc(f.username)}</b><br>Password: <b>${esc(pw)}</b></p>`, [{ t: "OK", cls: "g" }], { noFocus: true }); drawFigs(true);
         } }]);
       };
       fr.append(c);
     });
+    };
+    drawFigs(false);
 
     // --- tasks ---
     const taskForm = (t) => {
@@ -126,17 +133,23 @@
         return { title, details: $("[name=d]", fm).value.trim(), label, priority };
       };
       const btns = [{ t: "Cancel", cls: "w" }];
-      if (t) btns.push({ t: "Delete", cls: "r", fn: async () => { if (await confirmBox("Delete task?", esc(t.title), "Delete", "r")) { await API.deleteTask(t.id); refresh(); } } });
-      btns.push({ t: t ? "Save" : "Add task", cls: "g", fn: async () => { const d = read(); if (t) await API.updateTask(t.id, d); else await API.addTask(Object.assign({ team_id: id }, d)); toast("Saved"); refresh(); } });
+      if (t) btns.push({ t: "Delete", cls: "r", fn: async () => { if (await confirmBox("Delete task?", esc(t.title), "Delete", "r")) { await API.deleteTask(t.id); drawTasks(true); } } });
+      btns.push({ t: t ? "Save" : "Add task", cls: "g", fn: async () => { const d = read(); if (t) await API.updateTask(t.id, d); else await API.addTask(Object.assign({ team_id: id }, d)); toast("Saved"); drawTasks(true); } });
       modal(t ? "Edit task" : "New task", fm, btns);
     };
     $("#addT").onclick = () => taskForm(null);
-    $("#tw").append(tower(tasks, {
-      coach: true,
-      onMove: async (t, d) => { try { await API.updateTask(t.id, { priority: Math.min(20, Math.max(1, t.priority + d)) }); refresh(); } catch (e) { toast(e.message); } },
-      onEdit: taskForm,
-      onStatus: async (t, s) => { try { await API.updateTask(t.id, { status: s }); refresh(); } catch (e) { toast(e.message, 3500); } }
-    }));
+    const tw = $("#tw");
+    const drawTasks = async (reload) => {
+      if (reload) tasks = await API.tasks(id);
+      tw.innerHTML = "";
+      tw.append(tower(tasks, {
+        coach: true,
+        onMove: async (t, d) => { try { await API.updateTask(t.id, { priority: Math.min(20, Math.max(1, t.priority + d)) }); drawTasks(true); } catch (e) { toast(e.message); } },
+        onEdit: taskForm,
+        onStatus: async (t, s) => { try { await API.updateTask(t.id, { status: s }); drawTasks(true); } catch (e) { toast(e.message, 3500); } }
+      }));
+    };
+    drawTasks(false);
 
     // --- progress ---
     const prog = JSON.parse(JSON.stringify(team.progress || []));
@@ -153,6 +166,7 @@
 
     // --- identity ---
     const idt = $("#ident");
+    const drawIdent = () => {
     idt.innerHTML = `<label class="field"><span>Team name</span><input class="input" id="tn" maxlength="40" value="${esc(team.name || "")}" placeholder="Still Team ${id}"></label>
       <label class="chk"><input type="checkbox" id="tnp" ${team.name_public ? "checked" : ""}> Show the name to everyone (when it's final)</label>
       <div style="display:flex;align-items:center;gap:12px;margin:8px 0">${team.logo_url ? `<img src="${esc(team.logo_url)}" alt="Team logo" style="width:72px;height:72px;border-radius:16px;border:3px solid var(--ink);object-fit:cover">` : '<span class="muted">No logo yet</span>'}
@@ -164,39 +178,50 @@
     $("#saveId").onclick = async () => {
       const patch = { name: $("#tn").value.trim() || null, name_public: $("#tnp").checked, logo_public: $("#tlp").checked };
       if (newLogo) patch.logo_url = newLogo;
-      try { await API.updateTeam(id, patch); toast("Saved"); refresh(); } catch (e) { toast(e.message); }
+      try { await API.updateTeam(id, patch); toast("Saved"); team = (await API.team(id)) || team; $("#thero").innerHTML = heroInner(); drawIdent(); } catch (e) { toast(e.message); }
     };
+    };
+    drawIdent();
 
     // --- announcements ---
     const an = $("#ann");
+    const drawAnn = async (reload) => {
+    if (reload) ann = (await API.announcements(id)).filter((a) => a.team_id === id);
     an.innerHTML = `<label class="field"><span>New announcement for this team</span><textarea class="input" id="anb" maxlength="1000" placeholder="Bring 2 model ideas next session."></textarea></label><button class="btn sm y" id="anp">Post 📣</button><div style="margin-top:12px">
-      ${T.ann.map((a) => `<div class="ann"><div class="meta">${ago(a.created_at)} <button class="link" data-del="${a.id}">delete</button></div>${esc(a.body)}</div>`).join("")}</div>`;
-    $("#anp").onclick = async () => { const b = $("#anb").value.trim(); if (!b) return; try { await API.postAnnouncement(id, b); toast("Posted"); refresh(); } catch (e) { toast(e.message); } };
-    $$("[data-del]", an).forEach((b) => (b.onclick = async () => { await API.deleteAnnouncement(+b.dataset.del); refresh(); }));
+      ${ann.map((a) => `<div class="ann"><div class="meta">${ago(a.created_at)} <button class="link" data-del="${a.id}">delete</button></div>${esc(a.body)}</div>`).join("")}</div>`;
+    $("#anp").onclick = async () => { const b = $("#anb").value.trim(); if (!b) return; try { await API.postAnnouncement(id, b); toast("Posted"); drawAnn(true); } catch (e) { toast(e.message); } };
+    $$("[data-del]", an).forEach((b) => (b.onclick = async () => { await API.deleteAnnouncement(+b.dataset.del); drawAnn(true); }));
+    };
+    drawAnn(false);
 
     // --- messages ---
     const ms = $("#msgs");
+    const drawMsgs = async (reload) => {
+    if (reload) msgs = await API.messages(id);
     ms.innerHTML = msgs.length ? "" : '<p class="muted">No questions yet.</p>';
     msgs.forEach((m) => {
       const who = figs.find((f) => f.id === m.author_id);
       const d = h(`<div class="msg"><span class="pill">${m.kind === "question" ? "❓ Question" : "💭 Feedback"}</span> <b>${esc(who ? who.display_name : "")}</b> <span class="muted">${ago(m.created_at)}</span>
         <div style="font-weight:700;margin-top:6px;white-space:pre-wrap">${esc(m.body)}</div>${m.reply ? `<div class="reply">${esc(m.reply)}</div>` : ""}
         <div style="display:flex;gap:8px;margin-top:8px"><input class="input" placeholder="${m.reply ? "Change reply" : "Reply…"}" maxlength="1000" style="min-height:42px"><button class="btn sm">Send</button></div></div>`);
-      $("button", d).onclick = async () => { const r = $("input", d).value.trim(); if (!r) return; try { await API.reply(m.id, r); toast("Replied"); refresh(); } catch (e) { toast(e.message); } };
+      $("button", d).onclick = async () => { const r = $("input", d).value.trim(); if (!r) return; try { await API.reply(m.id, r); toast("Replied"); drawMsgs(true); } catch (e) { toast(e.message); } };
       ms.append(d);
     });
+    };
+    drawMsgs(false);
 
     // --- library ---
     const lb = $("#lib");
-    const drawLib = async () => {
+    const drawLib = async (reload) => {
+      if (reload) lib = await API.library(id);
       const tabs = [["idea", "💡 Model ideas"], ["coach_idea", "🎓 Coach ideas"]];
       if (!tabs.some(([k]) => k === libTab)) libTab = "idea";
       lb.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${libTab === k ? "on" : ""}" data-l="${k}">${t} (${lib.filter((i) => i.section === k).length})</button>`).join("")}</div>`;
       $$("[data-l]", lb).forEach((b) => (b.onclick = () => { libTab = b.dataset.l; drawLib(); }));
-      lb.append(await libraryGrid(lib.filter((i) => i.section === libTab), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); refresh(); })));
+      lb.append(await libraryGrid(lib.filter((i) => i.section === libTab), (it, url) => openItem(it, url, true, async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawLib(true); })));
     };
     drawLib();
-    $("#addIdea").onclick = () => addItemModal(id, "coach_idea", refresh);
+    $("#addIdea").onclick = () => addItemModal(id, "coach_idea", () => drawLib(true));
 
     // --- team photos (separate library) ---
     const pb = $("#photos");
@@ -211,10 +236,15 @@
 
     // --- kids ---
     const kd = $("#kids");
+    const drawKids = async (reload) => {
+    if (reload) kids = await API.kids(id);
+    $("#kidh").textContent = `Team members (${kids.length})`;
     kd.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${kids.map((k) => `<span class="pill">${esc(k.name)} <button class="link" style="padding:0 2px;text-decoration:none" data-k="${k.id}" aria-label="Remove ${esc(k.name)}">✕</button></span>`).join("")}</div>
       <div style="display:flex;gap:8px"><input class="input" id="nk" placeholder="Add a kid's name" maxlength="80"><button class="btn sm" id="ak">Add</button></div>`;
-    $$("[data-k]", kd).forEach((b) => (b.onclick = async () => { if (await confirmBox("Remove from team?", "", "Remove", "r")) { await API.removeKid(+b.dataset.k); refresh(); } }));
-    $("#ak").onclick = async () => { const n = $("#nk").value.trim(); if (!n) return; await API.addKid(id, n); refresh(); };
+    $$("[data-k]", kd).forEach((b) => (b.onclick = async () => { if (await confirmBox("Remove from team?", "", "Remove", "r")) { await API.removeKid(+b.dataset.k); drawKids(true); } }));
+    $("#ak").onclick = async () => { const n = $("#nk").value.trim(); if (!n) return; await API.addKid(id, n); drawKids(true); };
+    };
+    drawKids(false);
   }
 
   G.COACH = { start };
