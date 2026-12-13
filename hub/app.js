@@ -118,15 +118,20 @@
       <div class="parade">${parade(D.figs, D.me.id, innerWidth < 600 ? 120 : 170)}</div>${EGGS.sticker("firefly", "corner-r", 44)}</div>${G.UI.mascot("emergent")}`;
   }
 
-  function go(tab) {
+  const isTab = (t) => TABS.some(([k]) => k === t);
+  // o.fromRoute: drawn because the address changed (Back, swipe, link) -> don't add another history entry.
+  // o.quiet: refresh in place (coming back to the hub) -> no spinner, no jump to the top.
+  function go(tab, o = {}) {
     S.tab = tab;
+    if (!o.fromRoute && !o.quiet) G.UI.router.push(tab);
     $$("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
-    const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
+    const v = $("#view"); if (!o.quiet) v.innerHTML = '<div class="spinner"></div>';
     const lk = { library: "canopy", photos: "canopy", ask: "floor" }[tab];
     v.className = "main" + (tab === "home" ? " home" : lk ? " lay solo" : "");
     if (lk) v.dataset.layer = lk; else delete v.dataset.layer;
-    ({ home, tasks: tasksView, library, photos, ask })[tab]().then(() => { if (lk) v.insertAdjacentHTML("afterbegin", G.UI.mascot(lk, "solo-m")); }).catch((e) => { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
-    scrollTo({ top: 0, behavior: "smooth" });
+    const done = ({ home, tasks: tasksView, library, photos, ask })[tab]().then(() => { if (lk) v.insertAdjacentHTML("afterbegin", G.UI.mascot(lk, "solo-m")); }).catch((e) => { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
+    if (!o.quiet) scrollTo({ top: 0, behavior: "smooth" });
+    return done;
   }
   const head = (ic, title, extra = "") => `<h3><span style="flex:1">${title}</span>${extra}</h3>`;
 
@@ -243,10 +248,17 @@
     if (me.role !== ROOM.role) return wrongPlace();
     if (ROOM.screen === "staff") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
     try { await loadAll(); } catch (e) { root.innerHTML = `<div class="main"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button> <button class="btn w" id="so3">Sign out</button></div>`; $("#retry").onclick = () => location.reload(); $("#so3").onclick = async () => { await API.signOut(); boot(); }; return; }
-    shell(); hero(); go(S.tab);
+    shell(); hero();
+    const start = isTab(G.UI.router.current()) ? G.UI.router.current() : S.tab;
+    G.UI.router.replace(start);
+    G.UI.router.on((path) => { if (D.me) go(isTab(path) ? path : "home", { fromRoute: true }); });
+    go(start, { fromRoute: true });
   }
   G.HUB = { boot, showLogin };
   const UI = G.UI;
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.me && ROOM.screen === "kid") API.me(true).then((m) => { if (m) { D.me = m; } }).catch(() => {}); });
+  if (ROOM.screen === "kid") G.UI.onReturn(async () => {
+    if (!D.me || !$("#view")) throw new Error("not signed in");
+    await loadAll(); hero(); await go(S.tab, { quiet: true });
+  });
   boot();
 })(window);
