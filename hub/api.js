@@ -115,6 +115,7 @@
       async addKidNote(target, body) { const m = await api.me(); return ok(await sb.from("kid_notes").insert(Object.assign({ team_id: target.team_id, author_id: m.id, body }, target.minifig_id ? { minifig_id: target.minifig_id } : { kid_id: target.kid_id })).select().single()); },
       async deleteKidNote(id) { ok(await sb.from("kid_notes").delete().eq("id", id)); },
       async setProgress(team, progress) { ok(await sb.rpc("set_team_progress", { p_team: team, p_progress: progress })); },
+      async setRanger(user, ranger) { ok(await sb.rpc("admin_set_ranger", { p_user: user, p_ranger: ranger || null })); },
       async moveFig(user, team) { ok(await sb.rpc("admin_set_team", { p_user: user, p_team: team })); },
       async resetPassword(user, pw) { ok(await sb.rpc("reset_password", { p_user: user, p_pw: pw })); },
       // tasks
@@ -217,7 +218,7 @@
       const profiles = [P("u1", "zeyad", "Zeyad Tarek", "minifig", 1, 0, 3), P("a1", "marwa", "Mrs Marwa", "admin", null, 0, 4), P("u2", "yousef", "Yousef Sayed", "minifig", 1, 0, 8, { must_change_pw: false }),
         P("u3", "moussa", "Moussa George", "minifig", 2, 0, 11), P("u4", "marla", "Marla Remon", "minifig", 3, 1, 5), P("u5", "selena", "Selena Fady", "minifig", 3, 1, 9),
         P("c1", "tarif", "Tarif", "coach", null, 0, 1), P("c2", "beshoy", "Beshoy", "admin", null, 0, 2),
-        P("m1", "sara", "Sara", "mentor", null, 0, 6), P("m2", "omar", "Omar", "mentor", null, 0, 7, { must_change_pw: false })];
+        P("m1", "sara", "Sara", "mentor", null, 0, 6, { look: { ranger: "glass" } }), P("m2", "omar", "Omar", "mentor", null, 0, 7, { must_change_pw: false, look: { ranger: "stone" } })];
       const T = (id, team_id, title, label, priority, status, details) => ({ id, team_id, title, label, priority, status: status || "todo", details: details || "", created_at: new Date(Date.now() - id * 6e4).toISOString() });
       return { teams, profiles, pw: { u1: "tiger-123a", u2: "x", u3: "x", u4: "x", u5: "x", c1: "coach1", c2: "admin1", a1: "admin2", m1: "mentor1", m2: "x" },
         team_coaches: [{ team_id: 1, coach_id: "c1" }, { team_id: 3, coach_id: "c1" }],
@@ -319,6 +320,7 @@
         const row = { id: ++db.n, team_id: team, minifig_id: target.minifig_id || null, kid_id: target.kid_id || null, author_id: db.session, body, created_at: new Date().toISOString() }; db.kid_notes.push(row); save(); return wait(row); },
       async deleteKidNote(id) { const r = db.kid_notes.find((x) => x.id === id); need(r && (r.author_id === db.session || coaches(r.team_id))); db.kid_notes = db.kid_notes.filter((x) => x.id !== id); save(); },
       async setProgress(team, progress) { need(coaches(team) || mentors(team)); db.teams.find((t) => t.id === team).progress = progress; save(); },
+      async setRanger(user, ranger) { need(role() === "admin", "Admin only"); const p = db.profiles.find((x) => x.id === user && x.role === "mentor"); if (p) { p.look = Object.assign({}, p.look); if (ranger) p.look.ranger = ranger; else delete p.look.ranger; save(); } },
       async setCoach(team, coach, on) { need(role() === "admin"); db.team_coaches = db.team_coaches.filter((c) => !(c.team_id === team && c.coach_id === coach)); if (on) db.team_coaches.push({ team_id: team, coach_id: coach }); save(); },
       async moveFig(user, team) { need(role() === "admin"); db.profiles.find((p) => p.id === user).team_id = team; save(); },
       async resetPassword(user, pw) { const p = db.profiles.find((x) => x.id === user); need(p && (role() === "admin" || coaches(p.team_id))); db.pw[user] = pw; p.must_change_pw = true; save(); },

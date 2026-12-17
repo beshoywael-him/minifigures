@@ -127,7 +127,7 @@
     const shown = ms.slice(0, ms.length > 3 ? 2 : 3);
     return `<div class="tstub"><span class="tlab">MENTORS</span>${shown.map((m) => {
       const late = D.mtasks.filter((x) => x.team_id === t.id && x.mentor_id === m.mentor_id && isLate(x)).length;
-      return `<div class="tm"><span class="tmpic">${FIG.mentor(m.look, { size: 54, name: m.display_name })}${late ? `<span class="late">${late} late</span>` : ""}</span><b>${esc(m.display_name.split(" ")[0])}</b></div>`;
+      return `<div class="tm"><span class="tmpic">${FIG.mentor(m.look, { size: shown.length > 2 ? 56 : 78, full: true, name: m.display_name })}${late ? `<span class="late">${late} late</span>` : ""}</span><b>${esc(m.display_name.split(" ")[0])}</b></div>`;
     }).join("")}${ms.length > shown.length ? `<span class="more">+${ms.length - shown.length} more</span>` : ""}</div>`;
   }
 
@@ -170,7 +170,7 @@
     const late = open.filter(isLate).length, due = open.filter((x) => x.due_on && !isLate(x) && x.due_on <= week).length;
     const waiting = D.msgs.filter((m) => m.kind === "question" && !m.reply).length;
     const list = open.slice().sort((a, b) => (isLate(b) - isLate(a)) || String(a.due_on || "9").localeCompare(String(b.due_on || "9")));
-    return `<section class="mhome"><div class="mhi"><span class="mepic">${FIG.mentor(ME.look, { size: 76, name: ME.display_name })}</span><div><h2>Hi, ${esc(ME.display_name.split(" ")[0])}</h2>
+    return `<section class="mhome"><div class="mhi"><span class="mepic">${FIG.mentor(ME.look, { size: 96, full: true, name: ME.display_name })}</span><div><h2>Hi, ${esc(ME.display_name.split(" ")[0])}</h2>
         <span class="mtag">Mentor · ${D.teams.length} team${D.teams.length === 1 ? "" : "s"}</span></div></div>
       <div class="mcounts"><div><b>${due}</b><span>due this week</span></div><div class="${late ? "bad" : ""}"><b>${late}</b><span>overdue</span></div><div class="q"><b>${waiting}</b><span>question${waiting === 1 ? "" : "s"} waiting</span></div></div></section>
       <h2 class="mh2">My tasks from coaches</h2><div class="mtlist" id="mtasks">${list.length ? list.map((x) => mtaskCard(x, D, true)).join("") : '<div class="card empty">No tasks right now. Your coach will add them here.</div>'}</div>
@@ -233,11 +233,14 @@
       <div class="card" style="overflow:auto;margin-bottom:16px"><h3>Who coaches which team</h3><p class="muted">Tick a box to give a coach a team. Coaches only see the teams ticked for them.</p>${grid(coaches, tc, "c", "coaches")}</div>
       <div class="card mentorgrid" style="overflow:auto;margin-bottom:16px"><h3>Who mentors which team</h3><p class="muted">Mentors follow the teams ticked for them. A team can have several mentors, and a mentor can follow several teams.</p>
         ${mentors.length ? grid(mentors, tm, "m", "mentors") : '<p class="muted">No mentor accounts yet.</p>'}</div>
+      ${mentors.length ? `<div class="card" style="margin-bottom:16px"><h3>Mentor pictures</h3><p class="muted">Each mentor gets their own ranger. Pictures already taken are marked.</p><div class="rpick">
+        ${mentors.map((m) => `<div class="rrow">${FIG.mentor(m.look, { size: 56, name: m.display_name })}<b>${esc(m.display_name)}</b><select class="input" data-r="${m.id}" aria-label="Picture for ${esc(m.display_name)}"><option value="">No picture yet</option>${FIG.RANGERS.map(([k, n]) => `<option value="${k}" ${m.look && m.look.ranger === k ? "selected" : ""}>${n}${mentors.some((o) => o.id !== m.id && o.look && o.look.ranger === k) ? " (taken)" : ""}</option>`).join("")}</select></div>`).join("")}</div></div>` : ""}
       <div class="card"><h3>Mini Figures' teams</h3><table class="plain"><thead><tr><th>Mini Figure</th><th>Username</th><th>Team</th></tr></thead><tbody>
       ${figs.map((f) => `<tr><td>${esc(f.display_name)}</td><td>${esc(f.username)}</td><td><select class="input" style="min-height:40px;padding:6px" data-f="${f.id}">${teams.map((t) => `<option value="${t.id}" ${t.id === f.team_id ? "selected" : ""}>Team ${t.id}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`;
     $("#bk").onclick = () => toTeams();
     $$("input[data-c]", v).forEach((cb) => (cb.onchange = async () => { try { await API.setCoach(+cb.dataset.t, cb.dataset.c, cb.checked); toast("Saved"); } catch (e) { cb.checked = !cb.checked; toast(e.message); } }));
     $$("input[data-m]", v).forEach((cb) => (cb.onchange = async () => { try { await API.setMentor(+cb.dataset.t, cb.dataset.m, cb.checked); toast("Saved"); } catch (e) { cb.checked = !cb.checked; toast(e.message); } }));
+    $$("select[data-r]", v).forEach((s) => (s.onchange = async () => { try { await API.setRanger(s.dataset.r, s.value); toast("Picture saved"); assignView({ fromRoute: true }); } catch (e) { toast(e.message); } }));
     $$("select[data-f]", v).forEach((s) => (s.onchange = async () => { try { await API.moveFig(s.dataset.f, +s.value); toast("Moved to Team " + s.value); } catch (e) { toast(e.message); } }));
   }
 

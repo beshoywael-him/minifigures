@@ -384,7 +384,7 @@ body.glow .teamhero .parade .fig.me .nm { background: #39F3BB; color: #04120F; }
 /* ===== mentors layer ===== */
 .btn.d { background: var(--teal-d); color: #fff; }
 .mfm { display: inline-grid; place-items: center; flex: none; border-radius: 14px; overflow: hidden; background: #D6ECEA; border: 2px solid var(--ink); box-sizing: border-box; }
-.mfm img { width: 100%; height: 100%; object-fit: contain; }
+.mfm img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 4%; }   /* head and shoulders */
 .mfm.ini { font-family: var(--font-display); font-weight: 700; color: var(--teal-d); }
 /* coach / admin / mentor team cards: a ticket with a mentor stub */
 .cgrid.tickets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
@@ -466,3 +466,8 @@ body.glow .tstub.empty, body.glow .notes .lockline { background: #12302A; color:
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 /* staff rooms on a phone: the bell and Sign out used to be pushed off the screen */
 @media (max-width: 599px) { .stafftop { gap: 8px; } .stafftop .logo, .stafftop > .muted { display: none !important; } .stafftop > b { white-space: nowrap; } }
+.rpick { display: flex; flex-direction: column; gap: 10px; }
+.rpick .rrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .rpick .rrow b { min-width: 110px; } .rpick select { max-width: 240px; }
+.mfm.full { background: none; border: 0; border-radius: 0; overflow: visible; width: auto; }
+.mfm.full img { width: auto; height: 100%; object-fit: contain; filter: drop-shadow(2px 3px 0 rgba(0,0,0,.35)); }
+.tstub .late { right: -16px; }
