@@ -2,13 +2,14 @@
 (function (G) {
   const { $, $$, esc, h, ago, toast, modal, confirmBox, teamTitle, parade, progressBricks, tower, libraryGrid, openItem, addItemModal, coinHtml } = G.UI;
   const API = G.API, FIG = G.FIG, EGGS = G.EGGS;
-  const MODE = G.HUB_MODE || "kid";          // kid | coach | admin
+  const MODE = G.HUB_MODE || "kid";          // kid | coach | admin | mentor
   const root = $("#app");
   const S = { tab: "home", libTab: "idea" };
   // Every room in one place: who may enter it and the words it uses. A new room (e.g. mentors) = one new line here.
   const ROOMS = {
     kid:   { role: "minifig", screen: "kid",   title: "Mini Figures<br>Hub", signIn: "Sign in, Mini Figure", resetBy: "coach", pwNote: ", not even your teammates", demo: "zeyad / tiger-123a", wrong: "This page is for Mini Figures. Coaches and admins have their own links." },
     coach: { role: "coach",   screen: "staff", title: "Coach Room",          signIn: "Coach sign in",        resetBy: "admin", pwNote: "",                          demo: "tarif / coach1",     wrong: "This page is only for coaches. Admins have their own page." },
+    mentor:{ role: "mentor",  screen: "staff", title: "Mentor Room",         signIn: "Mentor sign in",       resetBy: "admin", pwNote: "",                          demo: "sara / mentor1",     wrong: "This page is only for mentors." },
     admin: { role: "admin",   screen: "staff", title: "Admin Room",          signIn: "Admin sign in",        resetBy: "admin", pwNote: "",                          demo: "marwa / admin2",     wrong: "This page is only for admins." },
   };
   const ROOM = ROOMS[MODE];
@@ -94,8 +95,8 @@
   async function loadAll() {
     const me = await API.me(true);
     const t = me.team_id;
-    const [team, figs, coaches, kids, tasks, ann] = await Promise.all([API.team(t), API.figs(t), API.myCoaches(), API.kids(t), API.tasks(t), API.announcements(t), loadArt()]);
-    D = Object.assign(D, { me, team, figs, coaches, kids, tasks, ann });
+    const [team, figs, coaches, kids, tasks, ann, , mentors] = await Promise.all([API.team(t), API.figs(t), API.myCoaches(), API.kids(t), API.tasks(t), API.announcements(t), loadArt(), API.myMentors().catch(() => [])]);
+    D = Object.assign(D, { me, team, figs, coaches, kids, tasks, ann, mentors });
   }
 
   function shell() {
@@ -149,6 +150,7 @@
       <div class="card">${head("", "My team")}
         <p style="margin:0 0 6px"><b>${esc(teamTitle(t))}</b> · ${esc(t ? t.slot : "")}</p>
         <p class="muted" style="margin:0 0 10px">Coach: <b>${esc(D.coaches.join(", ") || "—")}</b></p>
+        ${D.mentors.length ? `<div class="kmentors"><span class="lbl">Our mentors</span>${D.mentors.map((m) => `<span class="km">${FIG.mentor(m.look, { size: 44, name: m.display_name })}<b>${esc(m.display_name)}</b></span>`).join("")}</div>` : ""}
         <div style="display:flex;flex-wrap:wrap;gap:6px">${D.kids.map((k) => `<span class="pill">${esc(k.name.split(" ").slice(0, 2).join(" "))}</span>`).join("")}</div></div></div>
       ${EGGS.sticker("toucan", "perch", 56)}`)
     + band("understory", `<div class="grid g2">
@@ -223,6 +225,7 @@
   }
 
   // ---------- ASK ----------
+  const mentorName = (id) => { const m = id && (D.mentors || []).find((x) => x.id === id); return m ? m.display_name : ""; };
   async function ask() {
     const msgs = await API.messages(D.me.team_id);
     const v = $("#view");
@@ -231,7 +234,7 @@
       <label class="field"><span>Your message</span><textarea class="input" name="b" maxlength="1000" required placeholder="Type here..."></textarea></label>
       <button class="btn" type="submit">Send to my coach</button></form>
       <div class="card acc-green">${head("📬", "Our messages")}${msgs.length ? msgs.map((m) => `<div class="msg"><span class="pill">${m.kind === "question" ? "❓ Question" : "💭 Feedback"}</span> <span class="muted">${ago(m.created_at)}</span>
-        <div style="font-weight:700;margin-top:6px;white-space:pre-wrap">${esc(m.body)}</div>${m.reply ? `<div class="reply">${esc(m.reply)}</div>` : '<div class="muted" style="margin-top:6px">Waiting for the coach…</div>'}</div>`).join("") : '<p class="muted">No messages yet.</p>'}</div></div>`;
+        <div style="font-weight:700;margin-top:6px;white-space:pre-wrap">${esc(m.body)}</div>${m.reply ? `<div class="reply">${esc(m.reply)}${mentorName(m.replied_by) ? `<span class="by"> · ${esc(mentorName(m.replied_by))} (mentor)</span>` : ""}</div>` : `<div class="muted" style="margin-top:6px">${D.mentors.length ? "Waiting for an answer…" : "Waiting for the coach…"}</div>`}</div>`).join("") : '<p class="muted">No messages yet.</p>'}</div></div>`;
     $$("#af .tab", v).forEach((l) => (l.onclick = () => { $$("#af .tab", v).forEach((x) => x.classList.remove("on")); l.classList.add("on"); }));
     $("#af").onsubmit = async (e) => {
       e.preventDefault(); const b = e.target.b.value.trim(); if (!b) return;
@@ -282,7 +285,7 @@
     if (!me) { forgetSnap(); return showLogin(); }
     if (me.must_change_pw) { forgetSnap(); await loadArt(); return showChangePw(me); }
     if (me.role !== ROOM.role) { forgetSnap(); return wrongPlace(); }
-    if (ROOM.screen === "staff") { await loadArt(); return G.COACH.start(me, MODE === "admin"); }
+    if (ROOM.screen === "staff") { await loadArt(); return G.COACH.start(me, MODE); }
     try { await loadAll(); } catch (e) { root.innerHTML = `<div class="main"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button> <button class="btn w" id="so3">Sign out</button></div>`; $("#retry").onclick = () => location.reload(); $("#so3").onclick = async () => { await API.signOut(); boot(); }; return; }
     shell(); hero();
     const start = isTab(G.UI.router.current()) ? G.UI.router.current() : S.tab;

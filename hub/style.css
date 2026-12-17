@@ -380,3 +380,89 @@ body.glow .teamhero .parade .fig.me .nm { background: #39F3BB; color: #04120F; }
   .login .parade .mfx { height: auto !important; flex: 1 1 0; min-width: 0; }
   .login .parade .mfx img { width: 100%; height: auto; max-height: 90px; object-fit: contain; object-position: bottom; }
 }
+
+/* ===== mentors layer ===== */
+.btn.d { background: var(--teal-d); color: #fff; }
+.mfm { display: inline-grid; place-items: center; flex: none; border-radius: 14px; overflow: hidden; background: #D6ECEA; border: 2px solid var(--ink); box-sizing: border-box; }
+.mfm img { width: 100%; height: 100%; object-fit: contain; }
+.mfm.ini { font-family: var(--font-display); font-weight: 700; color: var(--teal-d); }
+/* coach / admin / mentor team cards: a ticket with a mentor stub */
+.cgrid.tickets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.tbox.ticket { flex-direction: row; gap: 0; padding: 0; position: relative; overflow: hidden; }
+.tbox.ticket .tmain { flex: 1; min-width: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tbox.ticket.pressing { transform: scale(.985); }
+.tstub { width: 104px; flex: none; background: var(--teal-d); color: #fff; border-left: 2.5px dashed var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px 6px; text-align: center; }
+.tstub .tlab { font-size: 11px; letter-spacing: .08em; font-weight: 900; }
+.tstub .tm { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tstub .tm b { font-family: var(--font-display); font-size: 15px; font-weight: 600; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tstub .tmpic { position: relative; display: inline-flex; }
+.tstub .late { position: absolute; top: -7px; right: -12px; background: var(--red); color: #fff; border: 2px solid var(--ink); border-radius: 99px; font-size: 10px; font-weight: 900; padding: 0 5px; white-space: nowrap; }
+.tstub .more { font-size: 12px; font-weight: 800; }
+.tstub.empty { background: #EAF4F3; color: var(--teal-d); gap: 4px; }
+.tstub.empty b { font-family: var(--font-display); font-size: 15px; line-height: 1.15; }
+.tstub.empty span { font-size: 12px; font-weight: 700; }
+.tbox.ticket .notch { position: absolute; right: 94px; width: 22px; height: 22px; border-radius: 50%; background: var(--sand); border: 2.5px solid var(--ink); box-sizing: border-box; z-index: 1; }
+.tbox.ticket .notch.t { top: -13.5px; }
+.tbox.ticket .notch.b { bottom: -13.5px; }
+/* mentor home */
+.mhome { background: var(--teal-d); color: #fff; border: var(--bw) solid var(--ink); border-radius: var(--r-l); box-shadow: var(--hard); padding: 16px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 18px; }
+.mhome .mhi { display: flex; align-items: center; gap: 14px; }
+.mhome h2 { margin: 0; color: #fff; font-size: 30px; }
+.mhome .mtag { display: inline-block; margin-top: 6px; background: var(--lime); color: var(--ink); border: 2px solid var(--ink); border-radius: 99px; padding: 1px 12px; font-family: var(--font-display); font-weight: 600; }
+.mhome .mcounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 520px; }
+.mhome .mcounts div { background: var(--cream); color: var(--ink); border: var(--bw) solid var(--ink); border-radius: var(--r-m); padding: 8px 6px; text-align: center; display: flex; flex-direction: column; }
+.mhome .mcounts b { font-family: var(--font-display); font-size: 28px; line-height: 1.1; }
+.mhome .mcounts span { font-size: 13px; font-weight: 800; }
+.mhome .mcounts .bad { background: #FFE2E3; } .mhome .mcounts .bad b { color: #B3262B; }
+.mhome .mcounts .q { background: var(--mango); }
+.mh2 { margin: 6px 0 12px; }
+.mtlist { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.mtask { background: var(--cream); border: var(--bw) solid var(--ink); border-radius: var(--r-l); box-shadow: 3px 3px 0 var(--ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; color: var(--ink); }
+.mtask .mtop { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 800; }
+.mtask .due { color: var(--teal-d); }
+.mtask.late { border-color: #B3262B; } .mtask.late .due { color: #B3262B; }
+.mtask.done { opacity: .75; } .mtask.done .due { color: #3B6E12; }
+.mtask .tt { font-size: 17px; }
+.mtask .td, .mtask .mfrom { font-size: 14px; }
+.mtask .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+/* Mentors card on a team page */
+.mcard { background: var(--teal-d); color: #fff; margin-bottom: 16px; display: flex; flex-direction: column; gap: 14px; }
+.mcard > h3 { color: #fff; margin: 0; }
+.mcard .mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.mcard .mtile { background: var(--cream); color: var(--ink); border: var(--bw) solid var(--ink); border-radius: var(--r-m); padding: 8px; display: flex; align-items: center; gap: 10px; }
+.mcard .mtile b { display: block; font-family: var(--font-display); font-weight: 600; font-size: 17px; }
+.mcard .mtile .mbad { color: #B3262B; font-size: 13px; font-weight: 800; } .mcard .mtile .mok { color: #3B6E12; font-size: 13px; font-weight: 800; }
+.mcard .mnone { margin: 0; font-weight: 700; } .mcard .mnone .link { color: var(--lime); }
+.mcard .minner { background: var(--cream); color: var(--ink); border-radius: var(--r-m); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.mcard .minner .mtlist { margin: 0; }
+.mcard .minner .mtask { box-shadow: none; border-width: 2px; }
+.mcard .mhead { display: flex; align-items: center; gap: 8px; } .mcard .mhead b { flex: 1; font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+.mcard .kidsnever { font-size: 13px; }
+.mcard .ci { border-left: 4px solid var(--teal-d); padding: 2px 0 2px 10px; display: flex; flex-direction: column; gap: 2px; font-weight: 700; }
+.mcard .ci .muted { font-size: 12px; } .mcard .ci .link { align-self: flex-start; font-size: 12px; }
+/* notes about a kid */
+.notes .lockline { background: #D6ECEA; color: var(--teal-d); border-radius: var(--r-s); padding: 8px 10px; font-weight: 800; margin: 0 0 12px; }
+.notes .note { border: 2px solid var(--ink); border-radius: var(--r-m); padding: 10px 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.notes .note .nm { display: flex; align-items: center; gap: 8px; } .notes .note .nm .muted { flex: 1; font-size: 13px; }
+.notes .rm { color: #B3262B; border-color: #B3262B; }
+.pill .kn { padding: 0 2px; text-decoration: none; }
+/* kids' page: their mentors */
+.kmentors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--teal-d); color: #fff; border: 2px solid var(--ink); border-radius: var(--r-m); padding: 8px 10px; margin-bottom: 10px; }
+.kmentors .lbl { font-family: var(--font-display); font-weight: 600; font-size: 16px; width: 100%; }
+.kmentors .km { display: inline-flex; align-items: center; gap: 8px; background: var(--cream); color: var(--ink); border-radius: var(--r-s); padding: 4px 10px 4px 4px; }
+.reply .by, .msg .reply .by { color: var(--teal-d); font-weight: 800; }
+body.glow .tstub.empty, body.glow .notes .lockline { background: #12302A; color: #9FF3D6; }
+/* the morph between a team card and its page (browser page transition) */
+::view-transition-group(mf-hero), ::view-transition-group(mf-mentors) { animation-duration: .45s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+::view-transition-group(mf-mentors) { overflow: clip; border-radius: 22px; }
+::view-transition-old(mf-hero), ::view-transition-new(mf-hero), ::view-transition-old(mf-mentors), ::view-transition-new(mf-mentors) { height: 100%; width: 100%; object-fit: cover; object-position: top left; }
+::view-transition-old(mf-mentors) { animation: mf-fade-out .15s ease both; }
+::view-transition-new(mf-mentors) { animation: mf-fade-in .22s ease .2s both; }
+::view-transition-old(root) { animation: mf-fade-out .18s ease both; }
+::view-transition-new(root) { animation: mf-fade-in .22s ease .26s both; }
+::view-transition-group(mf-top) { animation: none; }
+@keyframes mf-fade-out { to { opacity: 0; } }
+@keyframes mf-fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+/* staff rooms on a phone: the bell and Sign out used to be pushed off the screen */
+@media (max-width: 599px) { .stafftop { gap: 8px; } .stafftop .logo, .stafftop > .muted { display: none !important; } .stafftop > b { white-space: nowrap; } }

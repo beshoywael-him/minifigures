@@ -29,5 +29,14 @@
     const f = figOf(look, o.seed);
     return `<span class="mfx" style="height:${H}px" role="img" aria-label="${esc(o.label || "Mini Figure")}"><img src="${G.HUB_BASE || ""}figs/${f}.png" alt="" loading="lazy"></span>`;
   }
-  G.FIG = { FIGS, figOf, PHOTOS, photo, photoPage, render };
+  // Mentors are not Mini Figures: each has their own ranger picture (hub/rangers/<name>.png, in look.ranger).
+  // Until their picture is added they show their initials on mentor teal.
+  function mentor(look, o = {}) {
+    const size = o.size || 56, name = o.name || "Mentor";
+    const r = look && /^[a-z0-9-]{1,40}$/.test(look.ranger || "") ? look.ranger : null;
+    if (r) return `<span class="mfm" style="width:${size}px;height:${size}px" role="img" aria-label="${esc(name)}"><img src="${G.HUB_BASE || ""}rangers/${r}.png" alt="" loading="lazy"></span>`;
+    const ini = String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "M";
+    return `<span class="mfm ini" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" role="img" aria-label="${esc(name)}">${esc(ini)}</span>`;
+  }
+  G.FIG = { FIGS, figOf, PHOTOS, photo, photoPage, render, mentor };
 })(window);

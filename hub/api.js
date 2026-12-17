@@ -89,12 +89,32 @@
         if (team != null) q = q.eq("team_id", team);
         return ok(await q);
       },
-      async staff() { return ok(await sb.from("profiles").select("id,username,display_name,role").in("role", ["coach", "admin"]).order("display_name")); },
+      async staff() { return ok(await sb.from("profiles").select("id,username,display_name,role,look,must_change_pw").in("role", ["coach", "admin", "mentor"]).order("display_name")); },
       async teamCoaches() { return ok(await sb.from("team_coaches").select("*")); },
       async setCoach(team, coach, on) {
         if (on) ok(await sb.from("team_coaches").insert({ team_id: team, coach_id: coach }));
         else ok(await sb.from("team_coaches").delete().eq("team_id", team).eq("coach_id", coach));
       },
+      // ---- mentors ----
+      async teamMentors(teams) { const ids = Array.isArray(teams) ? teams : [teams]; return ids.length ? ok(await sb.rpc("team_mentor_list", { p_teams: ids })) || [] : []; },
+      async myMentors() { return ok(await sb.rpc("my_mentors")) || []; },
+      async mentorLinks() { return ok(await sb.from("team_mentors").select("*")); },
+      async setMentor(team, mentor, on) {
+        if (on) ok(await sb.from("team_mentors").upsert({ team_id: team, mentor_id: mentor }, { ignoreDuplicates: true }));
+        else ok(await sb.from("team_mentors").delete().eq("team_id", team).eq("mentor_id", mentor));
+      },
+      async mentorTasks(teams) { const ids = Array.isArray(teams) ? teams : [teams]; return ids.length ? ok(await sb.from("mentor_tasks").select("*").in("team_id", ids).order("created_at", { ascending: false })) : []; },
+      async addMentorTask(t) { const m = await api.me(); return ok(await sb.from("mentor_tasks").insert(Object.assign({}, t, { created_by: m.id })).select().single()); },
+      async updateMentorTask(id, patch) { return ok(await sb.from("mentor_tasks").update(patch).eq("id", id).select().single()); },
+      async deleteMentorTask(id) { ok(await sb.from("mentor_tasks").delete().eq("id", id)); },
+      async setMentorTask(id, status, note) { ok(await sb.rpc("mentor_task_status", { p_id: id, p_status: status, p_note: note == null ? null : note })); },
+      async checkins(team) { return ok(await sb.from("team_checkins").select("*").eq("team_id", team).order("created_at", { ascending: false }).limit(30)); },
+      async addCheckin(team, body) { const m = await api.me(); return ok(await sb.from("team_checkins").insert({ team_id: team, author_id: m.id, body }).select().single()); },
+      async deleteCheckin(id) { ok(await sb.from("team_checkins").delete().eq("id", id)); },
+      async kidNotes(team) { return ok(await sb.from("kid_notes").select("*").eq("team_id", team).order("created_at", { ascending: false })); },
+      async addKidNote(target, body) { const m = await api.me(); return ok(await sb.from("kid_notes").insert(Object.assign({ team_id: target.team_id, author_id: m.id, body }, target.minifig_id ? { minifig_id: target.minifig_id } : { kid_id: target.kid_id })).select().single()); },
+      async deleteKidNote(id) { ok(await sb.from("kid_notes").delete().eq("id", id)); },
+      async setProgress(team, progress) { ok(await sb.rpc("set_team_progress", { p_team: team, p_progress: progress })); },
       async moveFig(user, team) { ok(await sb.rpc("admin_set_team", { p_user: user, p_team: team })); },
       async resetPassword(user, pw) { ok(await sb.rpc("reset_password", { p_user: user, p_pw: pw })); },
       // tasks
@@ -164,7 +184,7 @@
         return ok(await q);
       },
       async sendMessage(team, kind, body) { const m = await api.me(); return ok(await sb.from("messages").insert({ team_id: team, author_id: m.id, kind, body }).select().single()); },
-      async reply(id, text) { const m = await api.me(); return ok(await sb.from("messages").update({ reply: text, replied_by: m.id, replied_at: new Date().toISOString() }).eq("id", id).select().single()); },
+      async reply(id, text) { ok(await sb.rpc("reply_message", { p_id: id, p_text: text })); },
       async art() { const r = ok(await sb.from("site_art").select("key,url")) || []; const o = {}; r.forEach((x) => (o[x.key] = x.url)); return o; },
       async setArt(key, blob) {
         const path = `art/${key}-${rid()}.png`;
@@ -181,6 +201,14 @@
   // ================= DEMO (in-browser, for previews & tests) =================
   function demoApi() {
     const KEY = "mf-hub-demo";
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const mentorSeed = () => ({
+      team_mentors: [{ team_id: 1, mentor_id: "m1" }, { team_id: 1, mentor_id: "m2" }, { team_id: 3, mentor_id: "m1" }],
+      mentor_tasks: [{ id: 51, team_id: 1, mentor_id: "m1", title: "Check the lifting platform is finished", details: "", due_on: day(-2), status: "todo", note: "", created_by: "c1", created_at: new Date(Date.now() - 4 * 864e5).toISOString(), done_at: null },
+        { id: 52, team_id: 3, mentor_id: "m1", title: "Help them pick two model ideas from the library", details: "", due_on: day(2), status: "doing", note: "", created_by: "c1", created_at: new Date(Date.now() - 864e5).toISOString(), done_at: null },
+        { id: 53, team_id: 1, mentor_id: "m2", title: "Upload photos of the research device", details: "", due_on: null, status: "done", note: "8 photos in the team library", created_by: "c1", created_at: new Date(Date.now() - 6 * 864e5).toISOString(), done_at: new Date(Date.now() - 5 * 864e5).toISOString() }],
+      checkins: [{ id: 61, team_id: 1, author_id: "m2", body: "Finished the research device. Ready for the platform next week.", created_at: new Date(Date.now() - 7 * 864e5).toISOString() }],
+      kid_notes: [] });
     const look = () => ({});
     const seed = () => {
       const teams = [1, 2, 3].map((id) => ({ id, slot: ["Sat 5:30", "Sat 5:30", "Sat 7:30"][id - 1], name: id === 3 ? "Glow Toucans" : null, name_public: id === 3, logo_url: null, logo_public: false,
@@ -188,9 +216,10 @@
       const P = (id, username, display_name, role, team_id, g, s, extra) => Object.assign({ id, username, display_name, role, team_id, must_change_pw: true, look: look(g, s) }, extra || {});
       const profiles = [P("u1", "zeyad", "Zeyad Tarek", "minifig", 1, 0, 3), P("a1", "marwa", "Mrs Marwa", "admin", null, 0, 4), P("u2", "yousef", "Yousef Sayed", "minifig", 1, 0, 8, { must_change_pw: false }),
         P("u3", "moussa", "Moussa George", "minifig", 2, 0, 11), P("u4", "marla", "Marla Remon", "minifig", 3, 1, 5), P("u5", "selena", "Selena Fady", "minifig", 3, 1, 9),
-        P("c1", "tarif", "Tarif", "coach", null, 0, 1), P("c2", "beshoy", "Beshoy", "admin", null, 0, 2)];
+        P("c1", "tarif", "Tarif", "coach", null, 0, 1), P("c2", "beshoy", "Beshoy", "admin", null, 0, 2),
+        P("m1", "sara", "Sara", "mentor", null, 0, 6), P("m2", "omar", "Omar", "mentor", null, 0, 7, { must_change_pw: false })];
       const T = (id, team_id, title, label, priority, status, details) => ({ id, team_id, title, label, priority, status: status || "todo", details: details || "", created_at: new Date(Date.now() - id * 6e4).toISOString() });
-      return { teams, profiles, pw: { u1: "tiger-123a", u2: "x", u3: "x", u4: "x", u5: "x", c1: "coach1", c2: "admin1", a1: "admin2" },
+      return { teams, profiles, pw: { u1: "tiger-123a", u2: "x", u3: "x", u4: "x", u5: "x", c1: "coach1", c2: "admin1", a1: "admin2", m1: "mentor1", m2: "x" },
         team_coaches: [{ team_id: 1, coach_id: "c1" }, { team_id: 3, coach_id: "c1" }],
         kids: [[1, "Zeyad Tarek"], [1, "Ayman Mostafa"], [1, "Hana Basil"], [1, "Yamen Karim"], [1, "Yousef Sayed"], [2, "Moussa George"], [2, "Roshan Mahmoud"], [3, "Marla Remon"], [3, "Selena Fady"], [3, "Evan Beshoy"]].map(([t, n], i) => ({ id: i + 1, team_id: t, name: n })),
         tasks: [T(1, 1, "Find team model ideas", "model", 1, "doing", "Add ideas to the Library: photo, Rebrickable link, YouTube or text."), T(2, 1, "Build the lifting platform", "model", 1), T(3, 1, "Practice our Core Values share", "core values", 2), T(4, 1, "Sketch the poster", "poster", 3),
@@ -201,16 +230,22 @@
         announcements: [{ id: 1, team_id: null, body: "Welcome to the Mini Figures Hub! Change your password, then check your team's tasks. First mission: find model ideas for your team.", created_at: new Date().toISOString() },
           { id: 2, team_id: 1, body: "Great work on the research device! Bring 2 model ideas next session.", created_at: new Date().toISOString(), created_by: "c1" }],
         messages: [{ id: 1, team_id: 1, author_id: "u1", kind: "question", body: "Can we use Technic gears in our model?", reply: "Yes! Any LEGO Education parts are fine.", created_at: new Date().toISOString() }],
+        ...mentorSeed(),
         session: null, n: 100 };
     };
     let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
     if (!db || !db.teams) db = seed();
+    if (!db.team_mentors) Object.assign(db, mentorSeed());     // a demo saved before mentors existed
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} };
     const wait = (v) => new Promise((r) => setTimeout(() => r(JSON.parse(JSON.stringify(v === undefined ? null : v))), 60));
     const meRow = () => db.profiles.find((p) => p.id === db.session);
     const role = () => { const m = meRow(); return m && !m.must_change_pw ? m.role : null; };
     const coaches = (t) => role() === "admin" || (role() === "coach" && db.team_coaches.some((c) => c.team_id === t && c.coach_id === db.session));
     const see = (t) => coaches(t) || (role() === "minifig" && meRow().team_id === t);
+    const mentors = (t) => role() === "mentor" && db.team_mentors.some((x) => x.team_id === t && x.mentor_id === db.session);
+    const sees = (t) => see(t) || mentors(t);                   // read-only view (mentors)
+    const mentorsOf = (t) => db.team_mentors.filter((x) => x.team_id === t).map((x) => x.mentor_id);
+    const coachesOf = (t) => db.team_coaches.filter((x) => x.team_id === t).map((x) => x.coach_id);
     const need = (c, msg) => { if (!c) throw new Error(msg || "Not allowed"); };
     // same rules as the database triggers (step 3)
     const notifWatchers = [];
@@ -252,19 +287,42 @@
       async parade() { return wait(db.profiles.filter((p) => p.role === "minifig").map((p) => p.look)); },
       async publicTeams() { return wait(db.teams.map((t) => ({ id: t.id, name: t.name_public ? t.name : null, logo_url: t.logo_public ? t.logo_url : null }))); },
       async myCoaches() { const t = meRow().team_id; return wait(db.team_coaches.filter((c) => c.team_id === t).map((c) => db.profiles.find((p) => p.id === c.coach_id).display_name)); },
-      async teams() { return wait(db.teams.filter((t) => see(t.id))); },
-      async team(id) { return wait(see(id) ? db.teams.find((t) => t.id === id) : null); },
+      async teams() { return wait(db.teams.filter((t) => sees(t.id))); },
+      async team(id) { return wait(sees(id) ? db.teams.find((t) => t.id === id) : null); },
       async updateTeam(id, patch) { need(coaches(id)); Object.assign(db.teams.find((t) => t.id === id), patch); save(); return wait(db.teams.find((t) => t.id === id)); },
-      async kids(team) { return wait(see(team) ? db.kids.filter((k) => k.team_id === team) : []); },
+      async kids(team) { return wait(sees(team) ? db.kids.filter((k) => k.team_id === team) : []); },
       async addKid(team, name) { need(coaches(team)); const k = { id: ++db.n, team_id: team, name }; db.kids.push(k); save(); return wait(k); },
       async removeKid(id) { const k = db.kids.find((x) => x.id === id); need(k && coaches(k.team_id)); db.kids = db.kids.filter((x) => x.id !== id); save(); },
-      async figs(team) { return wait(db.profiles.filter((p) => p.role === "minifig" && see(p.team_id) && (team == null || p.team_id === team))); },
+      async figs(team) { return wait(db.profiles.filter((p) => p.role === "minifig" && sees(p.team_id) && (team == null || p.team_id === team))); },
       async staff() { return wait(db.profiles.filter((p) => p.role !== "minifig")); },
-      async teamCoaches() { return wait(db.team_coaches.filter((c) => see(c.team_id))); },
+      async teamCoaches() { return wait(db.team_coaches.filter((c) => sees(c.team_id))); },
+      async teamMentors(teams) { const ids = Array.isArray(teams) ? teams : [teams]; return wait(db.team_mentors.filter((x) => ids.includes(x.team_id) && sees(x.team_id)).map((x) => { const p = db.profiles.find((y) => y.id === x.mentor_id); return { team_id: x.team_id, mentor_id: p.id, display_name: p.display_name, username: p.username, look: p.look }; })); },
+      async myMentors() { const t = meRow().team_id; return wait(mentorsOf(t).map((id) => db.profiles.find((p) => p.id === id)).map((p) => ({ id: p.id, display_name: p.display_name, look: p.look }))); },
+      async mentorLinks() { return wait(role() === "admin" ? db.team_mentors : db.team_mentors.filter((x) => sees(x.team_id))); },
+      async setMentor(team, mentor, on) { need(role() === "admin"); db.team_mentors = db.team_mentors.filter((x) => !(x.team_id === team && x.mentor_id === mentor)); if (on) db.team_mentors.push({ team_id: team, mentor_id: mentor }); save(); },
+      async mentorTasks(teams) { const ids = Array.isArray(teams) ? teams : [teams]; return wait(db.mentor_tasks.filter((x) => ids.includes(x.team_id) && (coaches(x.team_id) || mentors(x.team_id))).sort((a, b) => b.created_at.localeCompare(a.created_at))); },
+      async addMentorTask(t) { need(coaches(t.team_id) && mentorsOf(t.team_id).includes(t.mentor_id)); const row = Object.assign({ id: ++db.n, details: "", due_on: null, status: "todo", note: "", created_by: db.session, created_at: new Date().toISOString(), done_at: null }, t); db.mentor_tasks.push(row);
+        notify([row.mentor_id], "mentor_task", "🧭 New task from " + meRow().display_name + ": " + row.title, row.details, row.team_id, "team/" + row.team_id, "mtask:" + row.id); save(); return wait(row); },
+      async updateMentorTask(id, patch) { const r = db.mentor_tasks.find((x) => x.id === id); need(r && coaches(r.team_id)); Object.assign(r, patch); save(); return wait(r); },
+      async deleteMentorTask(id) { const r = db.mentor_tasks.find((x) => x.id === id); need(r && coaches(r.team_id)); db.mentor_tasks = db.mentor_tasks.filter((x) => x.id !== id); unnotify("mtask:" + id); save(); },
+      async setMentorTask(id, status, note) { const r = db.mentor_tasks.find((x) => x.id === id); need(r && ((r.mentor_id === db.session && mentors(r.team_id)) || coaches(r.team_id)), "Not your task");
+        const was = r.status; r.status = status; if (note != null) r.note = note; r.done_at = status === "done" ? r.done_at || new Date().toISOString() : null;
+        if (status === "done" && was !== "done") notify([...coachesOf(r.team_id), r.created_by], "mentor_done", "✅ " + meRow().display_name + " finished: " + r.title, r.note, r.team_id, "team/" + r.team_id, "mtask:" + r.id); save(); },
+      async checkins(team) { if (!(coaches(team) || mentors(team))) return wait([]); return wait(db.checkins.filter((x) => x.team_id === team).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 30)); },
+      async addCheckin(team, body) { need(coaches(team) || mentors(team)); const row = { id: ++db.n, team_id: team, author_id: db.session, body, created_at: new Date().toISOString() }; db.checkins.push(row);
+        notify([...coachesOf(team), ...mentorsOf(team)], "checkin", "📝 Check-in from " + meRow().display_name + " · " + teamLabel(team), body, team, "team/" + team, "ci:" + row.id); save(); return wait(row); },
+      async deleteCheckin(id) { const r = db.checkins.find((x) => x.id === id); need(r && (r.author_id === db.session || coaches(r.team_id))); db.checkins = db.checkins.filter((x) => x.id !== id); unnotify("ci:" + id); save(); },
+      async kidNotes(team) { if (!(coaches(team) || mentors(team))) return wait([]); return wait(db.kid_notes.filter((x) => x.team_id === team).sort((a, b) => b.id - a.id)); },
+      async addKidNote(target, body) {
+        const team = target.minifig_id ? (db.profiles.find((p) => p.id === target.minifig_id) || {}).team_id : (db.kids.find((k) => k.id === target.kid_id) || {}).team_id;
+        need(team != null && (coaches(team) || mentors(team)));
+        const row = { id: ++db.n, team_id: team, minifig_id: target.minifig_id || null, kid_id: target.kid_id || null, author_id: db.session, body, created_at: new Date().toISOString() }; db.kid_notes.push(row); save(); return wait(row); },
+      async deleteKidNote(id) { const r = db.kid_notes.find((x) => x.id === id); need(r && (r.author_id === db.session || coaches(r.team_id))); db.kid_notes = db.kid_notes.filter((x) => x.id !== id); save(); },
+      async setProgress(team, progress) { need(coaches(team) || mentors(team)); db.teams.find((t) => t.id === team).progress = progress; save(); },
       async setCoach(team, coach, on) { need(role() === "admin"); db.team_coaches = db.team_coaches.filter((c) => !(c.team_id === team && c.coach_id === coach)); if (on) db.team_coaches.push({ team_id: team, coach_id: coach }); save(); },
       async moveFig(user, team) { need(role() === "admin"); db.profiles.find((p) => p.id === user).team_id = team; save(); },
       async resetPassword(user, pw) { const p = db.profiles.find((x) => x.id === user); need(p && (role() === "admin" || coaches(p.team_id))); db.pw[user] = pw; p.must_change_pw = true; save(); },
-      async tasks(team) { const ts = Array.isArray(team) ? team : [team]; return wait(db.tasks.filter((t) => ts.includes(t.team_id) && see(t.team_id)).sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at))); },
+      async tasks(team) { const ts = Array.isArray(team) ? team : [team]; return wait(db.tasks.filter((t) => ts.includes(t.team_id) && sees(t.team_id)).sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at))); },
       async addTask(t) {
         need(see(t.team_id));
         const row = Object.assign({ id: ++db.n, status: "todo", details: "", created_at: new Date().toISOString(), created_by: db.session }, t);
@@ -277,7 +335,7 @@
       _guard(t, status) { if (status === "done" && db.tasks.some((x) => x.team_id === t.team_id && x.status !== "done" && x.priority < t.priority && x.id !== t.id)) throw new Error("Finish the more important tasks first!"); },
       async setTaskStatus(id, status) { const t = db.tasks.find((x) => x.id === id); need(t && see(t.team_id), "Not your task"); api._guard(t, status); t.status = status; save(); },
       async deleteTask(id) { const t = db.tasks.find((x) => x.id === id); need(t && (coaches(t.team_id) || (t.created_by === db.session && t.status !== "done"))); db.tasks = db.tasks.filter((x) => x.id !== id); unnotify("task:" + id); save(); },
-      async library(team) { return wait(see(team) ? db.library.filter((l) => l.team_id === team).sort((a, b) => b.id - a.id) : []); },
+      async library(team) { return wait(sees(team) ? db.library.filter((l) => l.team_id === team).sort((a, b) => b.id - a.id) : []); },
       async addLibrary(item, file) {
         need(see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id)));
         if (item.url && !/^https:\/\//.test(item.url)) throw new Error("Links must start with https://");
@@ -303,14 +361,14 @@
       async announcements(team) { return wait(db.announcements.filter((a) => (team === "all" ? a.team_id == null : a.team_id == null || a.team_id === team)).sort((a, b) => b.id - a.id)); },
       async postAnnouncement(team, body) { need(team == null ? role() === "admin" : coaches(team)); const a = { id: ++db.n, team_id: team, body, created_by: db.session, created_at: new Date().toISOString() }; db.announcements.push(a);
         if (team == null) notify(db.profiles.map((p) => p.id), "announcement", "📣 News for everyone", body, null, "home", "ann:" + a.id);
-        else notify(kidsOf(team), "announcement", "📣 New announcement", body, team, "home", "ann:" + a.id);
+        else { notify(kidsOf(team), "announcement", "📣 New announcement", body, team, "home", "ann:" + a.id); notify(mentorsOf(team), "announcement", "📣 Announcement for " + teamLabel(team), body, team, "team/" + team, "ann:" + a.id); }
         save(); return wait(a); },
       async deleteAnnouncement(id) { db.announcements = db.announcements.filter((a) => a.id !== id); unnotify("ann:" + id); save(); },
-      async messages(team) { const ts = Array.isArray(team) ? team : [team]; return wait(db.messages.filter((m) => ts.includes(m.team_id) && see(m.team_id)).sort((a, b) => b.id - a.id)); },
+      async messages(team) { const ts = Array.isArray(team) ? team : [team]; return wait(db.messages.filter((m) => ts.includes(m.team_id) && sees(m.team_id)).sort((a, b) => b.id - a.id)); },
       async sendMessage(team, kind, body) { need(role() === "minifig" && meRow().team_id === team); const m = { id: ++db.n, team_id: team, author_id: db.session, kind, body, reply: null, created_at: new Date().toISOString() }; db.messages.push(m);
-        notify(db.team_coaches.filter((c) => c.team_id === team).map((c) => c.coach_id), "question", (kind === "feedback" ? "💭 Feedback from " : "❓ Question from ") + meRow().display_name + " · " + teamLabel(team), body, team, "team/" + team, "msg:" + m.id);
+        notify([...coachesOf(team), ...mentorsOf(team)], kind === "feedback" ? "feedback" : "question", (kind === "feedback" ? "💭 Feedback from " : "❓ Question from ") + meRow().display_name + " · " + teamLabel(team), body, team, "team/" + team, "msg:" + m.id);
         save(); return wait(m); },
-      async reply(id, text) { const m = db.messages.find((x) => x.id === id); need(m && coaches(m.team_id)); const changed = m.reply !== text; m.reply = text; m.replied_at = new Date().toISOString();
+      async reply(id, text) { const m = db.messages.find((x) => x.id === id); need(m && (coaches(m.team_id) || mentors(m.team_id))); const changed = m.reply !== text; m.reply = text; m.replied_by = db.session; m.replied_at = new Date().toISOString();
         if (changed) notify(kidsOf(m.team_id), "reply", "💬 " + meRow().display_name + " answered", text, m.team_id, "ask", "msg:" + m.id);
         save(); return wait(m); },
       async art() { return wait(Object.assign({}, db.art || {})); },
