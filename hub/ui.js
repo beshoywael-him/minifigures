@@ -423,7 +423,7 @@
   // ---------- notification bell (step 3) ----------
   // A ring icon in the top bar with the number of unread notifications. Tapping it opens the newest 20;
   // tapping one opens its screen and marks it read. New ones arrive live (and show a short message).
-  const SPOT = { announcement: "#L-floor", question: "#msgs", feedback: "#msgs", reply: "#L-floor, .msg", task: ".level.now", reminder: "#msgs" };
+  const SPOT = { announcement: "#L-floor, #ann", question: "#msgs", feedback: "#msgs", reply: "#L-floor, .msg", task: ".level.now", reminder: "#msgs", mentor_task: "#mentors", mentor_done: "#mentors", checkin: "#checkins" };
   let bellStop = null;
   function bell(bar, before) {
     if (bellStop) bellStop();
