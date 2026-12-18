@@ -51,7 +51,7 @@
 
   async function start(me, mode) {
     ME = me; ADMIN = mode === "admin" || mode === true; MENTOR = mode === "mentor";
-    if (MENTOR && me.username !== "testmentor" && (!API.demo || /[?&]wait=1/.test(location.search)) && Date.now() < MENTORS_OPEN_AT) return waitRoom(me, () => start(me, mode));
+    if (MENTOR && (!API.demo || /[?&]wait=1/.test(location.search)) && Date.now() < MENTORS_OPEN_AT) return waitRoom(me, () => start(me, mode));
     const roomName = ADMIN ? "Admin Room" : MENTOR ? "Mentor Room" : "Coach Room";
     root.innerHTML = `${API.demo ? '<div class="demo-banner">DEMO MODE — sample data <button type="button" id="demoReset">reset</button></div>' : ""}
       <div class="shell" style="--side:0px"><header class="topbar stafftop"><img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix" style="display:block"><b style="font-family:var(--display);font-size:20px">${roomName}</b>
