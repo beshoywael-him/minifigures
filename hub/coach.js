@@ -18,8 +18,40 @@
     return (isLate(t) ? "Overdue · was due " : (t.status === "doing" ? "Started · due " : "Due ")) + lbl;
   };
 
+  // Mentors' waiting room: until the first mentors' meeting (Thu 18 Dec 2026, 10 pm Cairo) mentors see the rangers
+  // waiting, with a countdown on their board; then the Mentor Room opens by itself. The database keeps their teams
+  // closed until the same moment, so nothing can be changed early.
+  const MENTORS_OPEN_AT = Date.parse("2026-12-18T20:00:00Z");
+  const WAIT_LINES = ["The rangers are charging their bricks 🔋", "Shhh… someone is napping on the stone ranger 😴", "No touching the hub before the meeting 😂",
+    "Sand is falling. Patience is a skill too ⏳", "The mushroom says: almost there 🍄", "Polishing the chrome ranger… ✨", "Counting every grain of sand, one by one…"];
+  function waitRoom(me, open) {
+    root.innerHTML = `<div class="mwait" role="main"><div class="mstage"><picture><source media="(orientation: portrait)" srcset="${G.HUB_BASE}app/mentor-wait-phone.jpg"><img src="${G.HUB_BASE}app/mentor-wait.jpg" alt="The mentor rangers waiting around an hourglass"></picture>
+      <div class="mboard" aria-live="polite"><span class="mb1">The Mentor Room opens in</span><b class="mbt" id="mbt">--:--:--</b><span class="mb2" id="mbl"></span><span class="mb3">10:00 PM · see you at the meeting, ${esc(me.display_name.split(" ")[0])}!</span></div></div>
+      <div class="mwbar"><span>Hi ${esc(me.display_name.split(" ")[0])} 👋 You're in. Everything opens tonight.</span><button class="btn sm w" id="so">Sign out</button></div></div>`;
+    $("#so").onclick = async () => { G.HUB.forgetSnap(); await API.signOut(); location.reload(); };
+    let li = 0;
+    const line = () => { const el = $("#mbl"); if (el) el.textContent = WAIT_LINES[li++ % WAIT_LINES.length]; };
+    line();
+    $(".mstage").onclick = () => toast(["Nice try 😏 It opens at 10 pm.", "The rangers said no 🙅", "Patience, ranger! ⏳"][Math.floor(Math.random() * 3)]);
+    const pad = (n) => String(n).padStart(2, "0");
+    let tick = 0;
+    const iv = setInterval(() => {
+      const left = MENTORS_OPEN_AT - Date.now(), el = $("#mbt");
+      if (!el) return clearInterval(iv);
+      if (left <= 0) {
+        clearInterval(iv); el.textContent = "🎉 It's time!"; $(".mwait").classList.add("open");
+        return setTimeout(open, 1600);
+      }
+      const t = Math.floor(left / 1000);
+      el.textContent = `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+      if (++tick % 6 === 0) line();
+    }, 1000);
+    G.HUB.firstPaint(Promise.resolve());
+  }
+
   async function start(me, mode) {
     ME = me; ADMIN = mode === "admin" || mode === true; MENTOR = mode === "mentor";
+    if (MENTOR && me.username !== "testmentor" && (!API.demo || /[?&]wait=1/.test(location.search)) && Date.now() < MENTORS_OPEN_AT) return waitRoom(me, () => start(me, mode));
     const roomName = ADMIN ? "Admin Room" : MENTOR ? "Mentor Room" : "Coach Room";
     root.innerHTML = `${API.demo ? '<div class="demo-banner">DEMO MODE — sample data <button type="button" id="demoReset">reset</button></div>' : ""}
       <div class="shell" style="--side:0px"><header class="topbar stafftop"><img class="logo" src="${G.HUB_BASE}logo.png" alt="Bottactix" style="display:block"><b style="font-family:var(--display);font-size:20px">${roomName}</b>
