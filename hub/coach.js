@@ -21,12 +21,12 @@
   // Mentors' waiting room: until the first mentors' meeting (Thu 18 Dec 2026, 10 pm Cairo) mentors see the rangers
   // waiting, with a countdown on their board; then the Mentor Room opens by itself. The database keeps their teams
   // closed until the same moment, so nothing can be changed early.
-  const MENTORS_OPEN_AT = Date.parse("2026-12-18T20:00:00Z");
+  const MENTORS_OPEN_AT = Date.parse("2026-12-18T20:30:00Z");
   const WAIT_LINES = ["The rangers are charging their bricks 🔋", "Shhh… someone is napping on the stone ranger 😴", "No touching the hub before the meeting 😂",
     "Sand is falling. Patience is a skill too ⏳", "The mushroom says: almost there 🍄", "Polishing the chrome ranger… ✨", "Counting every grain of sand, one by one…"];
   function waitRoom(me, open) {
     root.innerHTML = `<div class="mwait" role="main"><div class="mstage"><picture><source media="(orientation: portrait)" srcset="${G.HUB_BASE}app/mentor-wait-phone.jpg"><img src="${G.HUB_BASE}app/mentor-wait.jpg" alt="The mentor rangers waiting around an hourglass"></picture>
-      <div class="mboard" aria-live="polite"><span class="mb1">The Mentor Room opens in</span><b class="mbt" id="mbt">--:--:--</b><span class="mb2" id="mbl"></span><span class="mb3">10:00 PM · see you at the meeting, ${esc(me.display_name.split(" ")[0])}!</span></div></div>
+      <div class="mboard" aria-live="polite"><span class="mb1">The Mentor Room opens in</span><b class="mbt" id="mbt">--:--:--</b><span class="mb2" id="mbl"></span><span class="mb3">10:30 PM · see you at the meeting, ${esc(me.display_name.split(" ")[0])}!</span></div></div>
       <div class="mwhi">Hi ${esc(me.display_name.split(" ")[0])} 👋 you're in!</div><button class="mwso" id="so">Sign out</button></div>`;
     $("#so").onclick = async () => { G.HUB.forgetSnap(); await API.signOut(); location.reload(); };
     let li = 0;
