@@ -311,7 +311,7 @@
           <div class="card"><h3>Announcements</h3><div id="ann"></div></div>
           <div class="card"><h3>Questions & feedback</h3><div id="msgs"></div></div>
         </div>
-        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Ideas library</span>${coachMode ? '<button class="btn sm g" id="addIdea">+ Idea for the team</button>' : ""}</h3><div id="lib"></div></div>
+        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Ideas library</span>${coachMode || MENTOR ? '<button class="btn sm g" id="addIdea">+ Idea for the team</button>' : ""}</h3><div id="lib"></div></div>
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span>${coachMode ? '<button class="btn sm g" id="addPhoto">+ Add a photo</button>' : ""}</h3><div id="photos"></div></div>
         <div class="card"><h3 id="kidh">Team members (${kids.length})</h3><div id="kids"></div></div>
       </div>`;
@@ -495,10 +495,10 @@
       if (!tabs.some(([k]) => k === libTab)) libTab = "idea";
       lb.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${libTab === k ? "on" : ""}" data-l="${k}">${t} (${lib.filter((i) => i.section === k).length})</button>`).join("")}</div>`;
       $$("[data-l]", lb).forEach((b) => (b.onclick = () => { libTab = b.dataset.l; drawLib(); }));
-      lb.append(await libraryGrid(lib.filter((i) => i.section === libTab), (it, url) => openItem(it, url, coachMode, async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawLib(true); })));
+      lb.append(await libraryGrid(lib.filter((i) => i.section === libTab), (it, url) => openItem(it, url, coachMode || (MENTOR && it.added_by === ME.id), async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawLib(true); }, () => drawLib(true))));
     };
     drawLib();
-    if (coachMode) $("#addIdea").onclick = () => addItemModal(id, "coach_idea", () => drawLib(true));
+    if (coachMode || MENTOR) $("#addIdea").onclick = () => addItemModal(id, "coach_idea", () => drawLib(true));
 
     // --- team photos (separate library) ---
     const pb = $("#photos");
