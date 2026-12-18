@@ -312,7 +312,7 @@
           <div class="card"><h3>Questions & feedback</h3><div id="msgs"></div></div>
         </div>
         <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Ideas library</span>${coachMode || MENTOR ? '<button class="btn sm g" id="addIdea">+ Idea for the team</button>' : ""}</h3><div id="lib"></div></div>
-        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span>${coachMode ? '<button class="btn sm g" id="addPhoto">+ Add a photo</button>' : ""}</h3><div id="photos"></div></div>
+        <div class="card"><h3 style="flex-wrap:wrap"><span style="flex:1">Team photos</span>${coachMode || MENTOR ? '<button class="btn sm g" id="addPhoto">+ Add a photo</button>' : ""}</h3><div id="photos"></div></div>
         <div class="card"><h3 id="kidh">Team members (${kids.length})</h3><div id="kids"></div></div>
       </div>`;
     $("#bk").onclick = () => toTeams(id);
@@ -505,11 +505,11 @@
     const drawPhotos = async (items) => {
       if (!pb.isConnected) return;
       items = items || (await API.library(id)).filter((i) => i.section === "photo");
-      const g = await libraryGrid(items, (it, url) => openItem(it, url, coachMode, async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawPhotos(); }));
+      const g = await libraryGrid(items, (it, url) => openItem(it, url, coachMode || (MENTOR && it.added_by === ME.id), async (x) => { await API.deleteLibrary(x); toast("Deleted"); drawPhotos(); }));
       pb.innerHTML = ""; pb.append(g);
     };
     const photosDone = drawPhotos(lib.filter((i) => i.section === "photo"));
-    if (coachMode) $("#addPhoto").onclick = () => addItemModal(id, "photo", () => drawPhotos());
+    if (coachMode || MENTOR) $("#addPhoto").onclick = () => addItemModal(id, "photo", () => drawPhotos());
 
     // --- kids ---
     const kd = $("#kids");
