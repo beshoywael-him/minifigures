@@ -527,5 +527,6 @@
     if (!o.data) await photosDone;       // during a morph the photos fill in on their own
   }
 
-  G.COACH = { start };
+  // the Mentor Room is still closed (waiting room): no saved copy of an older screen may flash on reload
+  G.COACH = { start, waiting: () => G.HUB_MODE === "mentor" && Date.now() < MENTORS_OPEN_AT };
 })(window);
