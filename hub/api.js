@@ -155,6 +155,7 @@
         return { n, path };
       },
       async setBatchTitle(id, title) { ok(await sb.rpc("photo_batch_title", { p_id: id, p_title: title || "" })); },
+      async editLibrary(id, title, body, url) { return ok(await sb.rpc("edit_library", { p_id: id, p_title: title, p_body: body, p_url: url })); },
       async deleteLibrary(item) {
         const paths = [item.storage_path, ...(item.photos || [])].filter(Boolean);
         if (paths.length) await sb.storage.from("library").remove(paths);
@@ -339,7 +340,7 @@
       async deleteTask(id) { const t = db.tasks.find((x) => x.id === id); need(t && (coaches(t.team_id) || (t.created_by === db.session && t.status !== "done"))); db.tasks = db.tasks.filter((x) => x.id !== id); unnotify("task:" + id); save(); },
       async library(team) { return wait(sees(team) ? db.library.filter((l) => l.team_id === team).sort((a, b) => b.id - a.id) : []); },
       async addLibrary(item, file) {
-        need(see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id)));
+        need((see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id))) || (mentors(item.team_id) && item.section !== "photo"));
         if (item.url && !/^https:\/\//.test(item.url)) throw new Error("Links must start with https://");
         const row = Object.assign({ id: ++db.n, created_at: new Date().toISOString(), added_by: db.session, title: "", body: "" }, item);
         if (file) { const b = await shrink(file, 500, 0.7); row.storage_path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
@@ -357,6 +358,7 @@
         r.photos.push(path); save(); return wait({ n: r.photos.length, path });
       },
       async setBatchTitle(id, title) { const r = db.library.find((x) => x.id === id); if (r && r.added_by === db.session) { r.title = title || "Photos"; save(); } },
+      async editLibrary(id, title, body, url) { const r = db.library.find((x) => x.id === id); need(r && r.section !== "photo" && (coaches(r.team_id) || mentors(r.team_id)), "You can't edit this idea"); r.title = title; r.body = body; if (r.kind === "link" || r.kind === "video") r.url = url; save(); return wait(r); },
       async deleteLibrary(item) { need(coaches(item.team_id) || item.added_by === db.session); db.library = db.library.filter((x) => x.id !== item.id); save(); },
       async photoUrls(paths) { const o = {}; paths.forEach((p) => (o[p] = p)); return o; },
       async uploadLogo(team, file) { const b = await shrink(file, 400, 0.85); return await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); },

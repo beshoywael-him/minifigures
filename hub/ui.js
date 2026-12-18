@@ -238,7 +238,7 @@
     });
     return grid;
   }
-  function openItem(it, url, canDelete, onDelete) {
+  function openItem(it, url, canDelete, onDelete, onEdit) {
     let body = "";
     if (it.kind === "photo") {
       const list = Array.isArray(url) ? url : (url ? [url] : []);
@@ -248,6 +248,7 @@
     if (it.kind === "link") body = `<p><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="btn">Open the link ↗</a></p><p class="muted" style="overflow-wrap:anywhere">${esc(it.url)}</p>`;
     const text = it.body ? `<p style="font-weight:700;white-space:pre-wrap">${esc(it.body)}</p>` : "";
     const btns = [{ t: "Close", cls: "w" }];
+    if (onEdit && it.section !== "photo") btns.unshift({ t: "Edit", cls: "y", fn: () => { setTimeout(() => editItemModal(it, onEdit), 0); } });
     if (canDelete) btns.unshift({ t: "Delete", cls: "r", fn: async () => { if (await confirmBox("Delete this?", "It will be removed from the library.", "Delete", "r")) await onDelete(it); } });
     modal(it.title || (it.kind === "photo" ? "Team photo" : "Idea"), `<div class="viewer">${body}${text}<p class="muted">Added ${ago(it.created_at)}</p></div>`, btns, { wide: it.kind !== "text", noFocus: true });
   }
@@ -287,6 +288,23 @@
   }
   const cancelUpload = (job) => { if (job && !job.committed) { job.cancelled = true; job.run.then(() => {}); } };
 
+  // edit an idea: title, notes and (for links and videos) the link
+  function editItemModal(it, onDone) {
+    const hasUrl = it.kind === "link" || it.kind === "video";
+    const f = h(`<div><label class="field"><span>Title</span><input class="input" name="title" maxlength="120"></label>
+      ${hasUrl ? `<label class="field"><span>${it.kind === "video" ? "YouTube link" : "Link"}</span><input class="input" name="url" inputmode="url"></label>` : ""}
+      <label class="field"><span>Notes</span><textarea class="input" name="body" maxlength="2000"></textarea></label></div>`);
+    $("[name=title]", f).value = it.title || ""; $("[name=body]", f).value = it.body || "";
+    if (hasUrl) $("[name=url]", f).value = it.url || "";
+    modal("Edit idea", f, [{ t: "Cancel", cls: "w" }, { t: "Save", cls: "g", fn: async () => {
+      const title = $("[name=title]", f).value.trim(), body = $("[name=body]", f).value.trim(), url = hasUrl ? $("[name=url]", f).value.trim() : null;
+      if (hasUrl && !/^https:\/\/\S+\.\S+/.test(url)) throw new Error("Paste a full link that starts with https://");
+      if (it.kind === "video" && !G.API.ytId(url)) throw new Error("That doesn't look like a YouTube link");
+      if (it.kind === "text" && !title && !body) throw new Error("Write your idea first");
+      await G.API.editLibrary(it.id, title, body, url);
+      toast("Saved"); onDone && onDone();
+    } }]);
+  }
   function addItemModal(teamId, section, onDone) {
     const kinds = section === "photo" ? ["photo"] : ["photo", "link", "text", "video"];
     const names = { photo: ["📷", "Photo"], link: ["🔗", "Rebrickable / link"], text: ["💡", "Write an idea"], video: ["▶", "YouTube video"] };
