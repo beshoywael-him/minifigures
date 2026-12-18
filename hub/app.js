@@ -261,6 +261,7 @@
   (function paintSnap() {
     try {
       const s = JSON.parse(sessionStorage.getItem(SNAP_KEY) || "null");
+      if (G.COACH && G.COACH.waiting && G.COACH.waiting()) { sessionStorage.removeItem(SNAP_KEY); return; }
       if (!s || !s.html || s.hash !== location.hash) return;
       snapEl = document.createElement("div"); snapEl.id = "snap"; snapEl.setAttribute("aria-hidden", "true"); snapEl.inert = true;
       snapEl.innerHTML = s.html;
