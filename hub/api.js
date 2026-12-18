@@ -340,14 +340,14 @@
       async deleteTask(id) { const t = db.tasks.find((x) => x.id === id); need(t && (coaches(t.team_id) || (t.created_by === db.session && t.status !== "done"))); db.tasks = db.tasks.filter((x) => x.id !== id); unnotify("task:" + id); save(); },
       async library(team) { return wait(sees(team) ? db.library.filter((l) => l.team_id === team).sort((a, b) => b.id - a.id) : []); },
       async addLibrary(item, file) {
-        need((see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id))) || (mentors(item.team_id) && item.section !== "photo"));
+        need((see(item.team_id) && (item.section !== "coach_idea" || coaches(item.team_id))) || mentors(item.team_id));
         if (item.url && !/^https:\/\//.test(item.url)) throw new Error("Links must start with https://");
         const row = Object.assign({ id: ++db.n, created_at: new Date().toISOString(), added_by: db.session, title: "", body: "" }, item);
         if (file) { const b = await shrink(file, 500, 0.7); row.storage_path = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
         db.library.push(row); save(); return wait(row);
       },
       async startPhotoBatch(team, count, title) {
-        need(see(team));
+        need(see(team) || mentors(team));
         const row = { id: ++db.n, team_id: team, section: "photo", kind: "photo", title: title || "Photos", body: "", url: null, photos: [], photo_count: count, created_at: new Date().toISOString(), added_by: db.session, added_by_name: meRow().display_name };
         db.library.push(row); save(); return wait(Object.assign({}, row));
       },
