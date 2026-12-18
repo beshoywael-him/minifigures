@@ -485,8 +485,10 @@ body.glow .tstub.empty, body.glow .notes .lockline { background: #12302A; color:
 .mwait .mbt { font-family: var(--font-display); font-weight: 700; font-size: 3em; line-height: 1; color: #0A4F4B; font-variant-numeric: tabular-nums; animation: mwpulse 1s ease-in-out infinite; }
 .mwait .mb2 { font-weight: 800; color: #8A4B12; min-height: 2.6em; display: flex; align-items: center; }
 .mwait .mb3 { font-weight: 700; font-size: .85em; color: #5E574C; }
-.mwait .mwbar { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--cream); border: var(--bw) solid var(--ink); border-radius: 99px; box-shadow: var(--hard); padding: 6px 6px 6px 16px; font-weight: 800; width: max-content; max-width: calc(100vw - 24px); }
-.mwait .mwbar span { font-size: 14px; }
+.mwait .mwhi, .mwait .mwso { position: absolute; white-space: nowrap; font-family: var(--font-display); font-weight: 600; color: var(--ink); background: var(--cream); border: 2.5px solid var(--ink); border-radius: 99px; box-shadow: 3px 3px 0 var(--ink); }
+.mwait .mwhi { left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 18px; font-size: 17px; }
+.mwait .mwso { top: max(12px, env(safe-area-inset-top)); right: 12px; padding: 6px 14px; font-size: 14px; cursor: pointer; min-height: 40px; }
+.mwait .mwso:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .mwait.open .mbt { animation: mwpop .5s ease both; }
 @keyframes mwpulse { 50% { transform: scale(1.04); } }
 @keyframes mwpop { from { transform: scale(.6); } to { transform: scale(1.1); } }

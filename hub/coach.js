@@ -27,7 +27,7 @@
   function waitRoom(me, open) {
     root.innerHTML = `<div class="mwait" role="main"><div class="mstage"><picture><source media="(orientation: portrait)" srcset="${G.HUB_BASE}app/mentor-wait-phone.jpg"><img src="${G.HUB_BASE}app/mentor-wait.jpg" alt="The mentor rangers waiting around an hourglass"></picture>
       <div class="mboard" aria-live="polite"><span class="mb1">The Mentor Room opens in</span><b class="mbt" id="mbt">--:--:--</b><span class="mb2" id="mbl"></span><span class="mb3">10:00 PM · see you at the meeting, ${esc(me.display_name.split(" ")[0])}!</span></div></div>
-      <div class="mwbar"><span>Hi ${esc(me.display_name.split(" ")[0])} 👋 You're in. Everything opens tonight.</span><button class="btn sm w" id="so">Sign out</button></div></div>`;
+      <div class="mwhi">Hi ${esc(me.display_name.split(" ")[0])} 👋 you're in!</div><button class="mwso" id="so">Sign out</button></div>`;
     $("#so").onclick = async () => { G.HUB.forgetSnap(); await API.signOut(); location.reload(); };
     let li = 0;
     const line = () => { const el = $("#mbl"); if (el) el.textContent = WAIT_LINES[li++ % WAIT_LINES.length]; };
